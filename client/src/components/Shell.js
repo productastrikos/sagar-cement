@@ -4,7 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Bell, Bolt, Box, Building2, Cable, LayoutGrid, MonitorDot, ShieldCheck, Truck, Clapperboard, Cpu, Dna, FlaskConical, Gauge, GitBranch, LayoutDashboard, LineChart, LogOut, Menu, Moon, Network,
-  Radar, RefreshCw, Sparkles, Sun, UserRound, Wand2, X, Zap,
+  IndianRupee, Radar, RefreshCw, Sparkles, Sun, UserRound, Wand2, X, Zap,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useLive } from '../lib/live';
@@ -22,6 +22,7 @@ export const NAV = [
     { to: '/command', label: 'Plant command centre', icon: MonitorDot },
     { to: '/twin', label: 'Digital twin', icon: Box },
     { to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
+    { to: '/impact', label: 'AI impact', icon: IndianRupee },
   ] },
   { section: 'Site operations', items: [
     { to: '/utilities', label: 'Facility & utilities', icon: Building2 },

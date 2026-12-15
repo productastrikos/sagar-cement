@@ -12,6 +12,7 @@ const SC = require('../sim/scenarios');
 const CN = require('../sim/connectivity');
 const PW = require('../sim/power');
 const LAB = require('../sim/lab');
+const IMPACT = require('../sim/impact');
 
 const router = express.Router();
 
@@ -22,7 +23,7 @@ const PROVIDERS = {
 };
 
 const PAGES = {
-  '/': 'Fleet overview', '/advisory': 'AI advisory', '/connectivity': 'Connectivity & data health', '/lab': 'Lab integration', '/field': 'Field & vision',
+  '/': 'Fleet overview', '/advisory': 'AI advisory', '/impact': 'AI impact', '/connectivity': 'Connectivity & data health', '/lab': 'Lab integration', '/field': 'Field & vision',
   '/genealogy': 'Material genealogy', '/quality': 'Quality workbench', '/prediction': 'Predict & optimise', '/energy': 'Energy scorecard',
   '/power': 'Power automation', '/dispatch': 'ToD & dispatch', '/efficiency': 'Process efficiency', '/platform': 'Platform & architecture',
 };
@@ -49,6 +50,8 @@ function snapshot(path) {
   advs.filter((a) => a.status === 'open').slice(0, 10).forEach((a, i) => {
     lines.push(`${i + 1}. [${a.severity}, ${a.confidence}% conf, ₹${a.impactLakh || 0} lakh/mo] ${a.title} — ${a.plantName}. Engine: ${a.engine}. Evidence: ${a.evidence.slice(0, 3).map((e) => e.text).join(' | ')} Actions: ${a.actions.map((x) => `${x.role}: ${x.text}${x.applied ? ' (applied)' : ''}`).join(' | ')}`);
   });
+  const imp = IMPACT.ledger();
+  lines.push(`AI IMPACT LEDGER (simulated, estimated monthly figures before verification): fleet found ₹${imp.fleet.totalLakh} lakh a month in total, of which ₹${imp.fleet.approvedLakh} lakh is approved (applied by people) and ₹${imp.fleet.openLakh} lakh is still open; that is ₹${imp.fleet.perTFound} per tonne of cement found and ₹${imp.fleet.perTApproved} per tonne approved. By plant: ${imp.plants.map((p) => `${p.plantName} ₹${p.approvedLakh} lakh approved / ₹${p.openLakh} lakh open`).join('; ')}. By domain: ${imp.domains.filter((d) => d.n).map((d) => `${d.label} ₹${d.approvedLakh} lakh approved / ₹${d.openLakh} open`).join('; ')}.`);
   const applied = advs.filter((a) => a.status === 'applied').map((a) => `${a.short} at ${a.plantName}`);
   if (applied.length) lines.push(`ALREADY APPLIED: ${applied.join('; ')}.`);
   lines.push(`LIVE SCENARIOS: ${SC.active.map((s) => `${SC.DEFS[s.key].title} at ${byId[s.plant].name} (${Math.round(s.level * 100)}%)`).join('; ') || 'none'}.`);

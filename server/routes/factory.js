@@ -12,6 +12,7 @@ const FAC = require('../sim/facility');
 const YARD = require('../sim/yard');
 const SEC = require('../sim/security');
 const TWIN = require('../sim/twin');
+const IMPACT = require('../sim/impact');
 const { logAudit } = require('../sim/store');
 
 const router = express.Router();
@@ -39,6 +40,9 @@ router.get('/command', (req, res) => {
 });
 
 router.get('/twin', (req, res) => res.json(TWIN.view(plantOf(req.query))));
+
+/* ── AI impact ledger ──────────────────────────────────────────────────── */
+router.get('/impact', (req, res) => res.json({ ...IMPACT.ledger(), cards: cards(['a.impact', 'a.applied', 'a.open', 'a.critical'], {}) }));
 
 /* ── Facility & utilities ──────────────────────────────────────────────── */
 const AREAS = {

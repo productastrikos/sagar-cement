@@ -34,6 +34,7 @@ const { round, mean } = require('./util');
 const SEV_W = { critical: 4, high: 3, medium: 2, low: 1 };
 const SEV_TONE = { critical: 'danger', high: 'warning', medium: 'info', low: 'neutral' };
 const decisions = {}; // id → { applied:Set<number>, dismissed, by, at }
+const ledger = {}; // id → record kept from the first applied action, so impact survives after the advisory clears
 const effects = { pfFix: {}, todAdopted: {}, solarCleaned: {}, falseAirFix: {} };
 let cache = [];
 let builtAt = 0;
@@ -237,6 +238,11 @@ function apply(id, idx, user) {
   if (!act) return null;
   decisions[id] = decisions[id] || { applied: new Set() };
   decisions[id].applied.add(idx);
+  const rec = ledger[id] || (ledger[id] = {
+    id, key: a.key, source: a.source, title: a.title, short: a.short, domain: a.domain, plant: a.plant, plantName: a.plantName, engine: a.engine,
+    impactLakh: a.impactLakh || 0, route: a.route, total: a.actions.length, applied: new Set(), firstAt: Date.now(),
+  });
+  rec.applied.add(idx);
   if (a.source === 'scenario') {
     const s = SC.active.find((x) => x.key === a.key && x.plant === a.plant);
     if (s) s.applied.add(idx);
@@ -262,4 +268,4 @@ function tickEffects() {
   for (const pid of Object.keys(effects.pfFix)) { const st = PW.power[pid]; st.pf = Math.min(0.992, st.pf + 0.004); }
 }
 
-module.exports = { list, build, apply, dismiss, effects, tickEffects, giveaway, SEV_TONE };
+module.exports = { list, build, apply, dismiss, ledger, effects, tickEffects, giveaway, SEV_TONE };

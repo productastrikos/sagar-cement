@@ -12,6 +12,7 @@ import PocCopilot from './copilot/Copilot';
 
 const Overview = lazy(() => import('./pages/Overview'));
 const Advisory = lazy(() => import('./pages/Advisory'));
+const Impact = lazy(() => import('./pages/Impact'));
 const Connectivity = lazy(() => import('./pages/Connectivity'));
 const Lab = lazy(() => import('./pages/Lab'));
 const Field = lazy(() => import('./pages/Field'));
@@ -45,6 +46,7 @@ function Authed() {
               <Routes>
                 <Route path="/" element={<Overview />} />
                 <Route path="/advisory" element={<Advisory />} />
+                <Route path="/impact" element={<Impact />} />
                 <Route path="/connectivity" element={<Connectivity />} />
                 <Route path="/lab" element={<Lab />} />
                 <Route path="/field" element={<Field />} />

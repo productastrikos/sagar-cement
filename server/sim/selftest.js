@@ -101,5 +101,30 @@ console.log('Smart factory');
   }
 }
 
+console.log('AI impact ledger');
+{
+  const ADV = require('./advisory');
+  const IM = require('./impact');
+  const near = (x, y, tol = 0.2) => Math.abs(x - y) <= tol;
+  const live = ADV.list();
+  const expected = live.filter((a) => a.status !== 'dismissed').reduce((t, a) => t + (a.impactLakh || 0), 0)
+    + Object.values(ADV.ledger).filter((l) => !live.some((a) => a.id === l.id)).reduce((t, l) => t + l.impactLakh, 0);
+  const L = IM.ledger();
+  check(near(L.fleet.totalLakh, expected), `impact: fleet total ${L.fleet.totalLakh} ≠ sum of advisory impacts ${expected.toFixed(1)}`);
+  check(near(L.fleet.openLakh + L.fleet.approvedLakh, L.fleet.totalLakh), 'impact: open + approved ≠ total');
+  check(near(L.plants.reduce((t, p) => t + p.totalLakh, 0), L.fleet.totalLakh), 'impact: plant rows do not add to the fleet');
+  check(near(L.engines.reduce((t, e) => t + e.totalLakh, 0), L.fleet.totalLakh), 'impact: engine rows do not add to the fleet');
+  check(near(L.domains.reduce((t, d) => t + d.totalLakh, 0), L.fleet.totalLakh), 'impact: domain rows do not add to the fleet');
+  check(L.fleet.perTFound > 0 && L.plants.every((p) => p.cementTpd > 0), 'impact: ₹ per tonne not computed from cement output');
+  check(L.estimated.includes('simulated') && L.estimated.includes('estimated'), 'impact: ₹ figures not labelled simulated / estimated');
+  const target = live.find((a) => a.status === 'open' && a.impactLakh > 0 && !ADV.ledger[a.id]);
+  const before = L.fleet.approvedLakh;
+  ADV.apply(target.id, 0, { username: 'selftest' });
+  const L2 = IM.ledger();
+  check(L2.fleet.approvedLakh > before, 'impact: applying an action did not raise approved ₹');
+  check(near(L2.fleet.totalLakh, L.fleet.totalLakh, 0.3), 'impact: applying an action changed the total found');
+  check(L2.applied.some((r) => r.id === target.id), 'impact: applied advisory missing from the approved list');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
