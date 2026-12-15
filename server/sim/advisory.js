@@ -15,6 +15,7 @@ const LAB = require('./lab');
 const CN = require('./connectivity');
 const PW = require('./power');
 const FX = require('./factory');
+const AS = require('./assets');
 
 // Smart-factory scenarios: the first FACT line quotes the live signal, so the card never contradicts the page.
 const f1 = (k, dp = 1) => round(FX.get(k[0], k[1]), dp);
@@ -43,7 +44,7 @@ let builtAt = 0;
 const PRIMARY_KPI = {
   S1: 'q.fcaoInSpec', S2: 'q.hFactor', S3: 'e.shc', S4: 'p.coolerEff', S5: 'q.gypsumDehyd', S6: 'q.p28Risk', S7: 'd.completeness', E1: 'pw.md',
   F1: 'b.labTemp', F2: 'b.mccTemp', F3: 'u.airP', F4: 'u.ctApproach', F5: 'u.dgReady', F6: 'y.queue', F7: 'x.camOnline', F8: 's.hydrantP',
-  PF: 'pw.pf', TOD: 'e.powerCost', GIVE: 'q.giveaway', PR: 'ds.solarPr', WAN: 'd.completeness', DLQ: 'd.completeness',
+  PM: 'm.assetHealth', PF: 'pw.pf', TOD: 'e.powerCost', GIVE: 'q.giveaway', PR: 'ds.solarPr', WAN: 'd.completeness', DLQ: 'd.completeness',
 };
 
 /** The primary KPI's card for an advisory at its plant (lazy require: insight → registry → advisory). */
@@ -207,6 +208,26 @@ function ruleAdvisories() {
       });
     }
   }
+  // Predictive maintenance: at most one advisory, for the asset closest to failure (under 14 days).
+  const asset = AS.urgent();
+  if (asset) {
+    out.push({
+      id: `ADV-PM-${asset.id}`, key: 'PM', source: 'rule', title: `${asset.name} at ${asset.plantName}: likely failure in about ${asset.daysToFailure} days`,
+      short: `${asset.name} failure risk`, domain: 'process', plant: asset.plant, plantName: asset.plantName, severity: 'high', confidence: 78,
+      engine: 'S!aP predictive-maintenance model (vibration + bearing temperature)', zone: asset.zone, assetId: asset.id,
+      cause: 'Vibration and bearing temperature are climbing together and the health score is falling faster than normal wear — the pattern that precedes a bearing or gearing failure.',
+      evidence: [
+        { kind: 'FACT', text: `Vibration ${asset.vibMmS} mm/s against a ${asset.vibLimit} mm/s alarm; bearing temperature ${asset.bearingC} °C against ${asset.bearingLimit} °C.` },
+        { kind: 'FACT', text: `Health ${asset.health}/100 and falling about ${asset.healthLossPerDay} points a day.` },
+        { kind: 'INFERENCE', text: `Likely failure in ${asset.daysToFailure} days (range ${asset.daysLow}–${asset.daysHigh}). An unplanned breakdown costs about ₹${asset.unplannedLakh} lakh against ₹${asset.plannedLakh} lakh for a planned stop (simulated / estimated, one-off).` },
+      ],
+      actions: [
+        { role: 'Maintenance planner', text: `Book a planned stop for ${asset.name} inside the next scheduled window` },
+        { role: 'Reliability engineer', text: 'Pre-order the bearing and coupling spares and add a vibration walk-round every shift until the stop' },
+      ],
+      impactLakh: asset.avoidedLakh, impactOnce: true, route: '/command', createdAt: now,
+    });
+  }
   // Dead-letter queue.
   const held = CN.conn.quarantine.filter((q) => q.status === 'quarantined');
   if (held.length) {
@@ -233,7 +254,7 @@ function build() {
       ...a, actions, status, tone: SEV_TONE[a.severity], score: round(score, 2), proof: proofOf(a.id),
       why: [
         `${a.severity[0].toUpperCase()}${a.severity.slice(1)} severity · ${a.confidence}% confidence`,
-        a.impactLakh ? `Estimated impact ${fmtL(a.impactLakh)} a month` : 'Protects data integrity rather than cost',
+        a.impactLakh ? (a.impactOnce ? `Estimated avoided cost ${fmtL(a.impactLakh)} (one-off)` : `Estimated impact ${fmtL(a.impactLakh)} a month`) : 'Protects data integrity rather than cost',
         `${a.evidence.filter((e) => e.kind === 'FACT').length} measured signals agree`,
       ],
     };
@@ -283,6 +304,7 @@ function apply(id, idx, user) {
     if (s) s.applied.add(idx);
   } else if (a.key === 'PF') effects.pfFix[a.plant] = true;
   else if (a.key === 'TOD') effects.todAdopted[a.plant] = true;
+  else if (a.key === 'PM' && idx === 0) AS.schedule(a.assetId);
   else if (a.key === 'PR') { effects.solarCleaned[a.plant] = true; PW.power[a.plant].solarPr = 0.81; }
   logAudit(user, 'Applied AI recommendation', `${a.plantName} · ${act.text}`, { advisory: id });
   notify('verified', 'Recommendation applied', `${act.text} — logged to the audit trail.`, a.route, a.plant);

@@ -13,6 +13,7 @@ import { AdvRow, PageAdvisoryStrip } from '../components/Advisory';
 import TwinPlan from '../components/TwinPlan';
 import { PageHeader, Panel, PageState, usePlantParam } from '../components/ui';
 import { AlarmList, DomainTile, PlantBar, SimNote } from '../components/factory';
+import { AssetTable, daysText } from '../components/Assets';
 
 const ICON = { production: Factory, quality: Dna, energy: Zap, facility: Building2, utilities: Gauge, safety: Flame, yard: Truck, security: ShieldCheck, data: Cable };
 
@@ -30,6 +31,8 @@ export default function Command() {
       tableSection('alarms', 'Facility alarms', ['Severity', 'Alarm'], data.alarms.map((a) => [a.sev, a.text])),
       tableSection('adv', 'Open advisories', ['Advisory', 'Severity', 'Engine'], data.advisories.map((a) => [a.title, a.severity, a.engine])),
       kpisSection(data.ehs, 'Maintenance & EHS', 'ehs'),
+      tableSection('assets', 'Asset health — top 5 by risk', ['Asset', { h: 'Health', num: true }, { h: 'Vibration mm/s', num: true }, 'Days to likely failure', 'Risk', { h: 'Unplanned ₹ lakh (est.)', num: true }, { h: 'Planned ₹ lakh (est.)', num: true }],
+        data.assets.map((a) => [a.name, a.health, a.vibMmS, daysText(a), a.risk, a.unplannedLakh, a.plannedLakh])),
       textSection('note', 'About this data', data.estimated),
     ],
   });
@@ -66,6 +69,9 @@ export default function Command() {
             </Panel>
             <Panel eyebrow="Condition, work and safety" title="Maintenance & EHS">
               <KpiRow cards={data.ehs} cols={2} />
+              <div className="adv-why" style={{ marginTop: 14 }}>Asset health · top 5 by risk</div>
+              <AssetTable assets={data.assets} onRow={(a) => navigate(`/twin?plant=${plant}&zone=${a.zone}`)} />
+              <p className="faint small" style={{ marginTop: 6 }}>{data.assetNote}</p>
             </Panel>
           </div>
           <SimNote text={data.estimated} />

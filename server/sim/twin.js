@@ -10,6 +10,7 @@ const I = require('../kpi/insight');
 const ADV = require('./advisory');
 const SEC = require('./security');
 const FAC = require('./facility');
+const ASSETS = require('./assets');
 
 const OVERLAYS = [
   { key: 'health', label: 'Health' }, { key: 'process', label: 'Process' }, { key: 'quality', label: 'Quality' },
@@ -47,6 +48,7 @@ const ADV_ZONES = {
   S1: ['kiln', 'ccr'], S2: ['cfsilo'], S3: ['preheater'], S4: ['cooler'], S5: ['cementmill'], S6: ['cementmill', 'clkyard'], S7: ['ccr'],
   E1: ['substation', 'cementmill'], F1: ['ccr'], F2: ['cementmill'], F3: ['utility', 'packing'], F4: ['utility'], F5: ['substation'],
   F6: ['gate'], F7: ['gate', 'admin'], F8: ['coalmill', 'firestation'],
+  PM: ['kiln', 'rawmill', 'cementmill', 'preheater', 'cooler', 'utility'], // the advisory carries its own zone
   PF: ['substation'], TOD: ['cementmill'], GIVE: ['cementsilo'], PR: ['energy'], WAN: ['ccr'], DLQ: ['ccr'],
 };
 
@@ -82,10 +84,10 @@ function view(pid) {
       rag: cams.some((c) => c.state === 'offline') || intr.some((k) => k.rag !== 'normal') ? (evs.some((e) => e.ruleKey === 'intrusion') || intr.some((k) => k.rag === 'critical') ? 'critical' : 'warning') : evs.length ? 'warning' : 'normal',
       kpis: [{ id: 'x.camOnline', label: 'Cameras online', value: `${cams.filter((c) => c.state !== 'offline').length}/${cams.length}`, unit: '', rag: cams.some((c) => c.state === 'offline') ? 'warning' : 'normal' }, { id: 'x.aiEvents', label: 'Open edge-AI events', value: String(evs.length), unit: '', rag: evs.length ? 'warning' : 'normal' }, ...intr.map((k) => ({ id: k.id, label: k.label, value: k.value, unit: k.unit, rag: k.rag }))],
     } : null;
-    const zAdv = adv.filter((a) => (ADV_ZONES[a.key] || []).includes(z.id));
+    const zAdv = adv.filter((a) => (ADV_ZONES[a.key] || []).includes(z.id) && (!a.zone || a.zone === z.id));
     const all = Object.values(overlays).filter(Boolean);
     overlays.health = { rag: worst([...all.map((o) => o.rag), ...zAdv.map((a) => (a.severity === 'critical' ? 'critical' : 'warning'))]), kpis: all.flatMap((o) => o.kpis).slice(0, 4) };
-    return { ...z, overlays, advisories: zAdv.map((a) => ({ id: a.id, title: a.short || a.title, severity: a.severity })) };
+    return { ...z, assets: ASSETS.forZone(pid, z.id), overlays, advisories: zAdv.map((a) => ({ id: a.id, title: a.short || a.title, severity: a.severity })) };
   });
   return { plant: pid, plantName: byId[pid].name, type: byId[pid].type, overlays: OVERLAYS, zones, note: ESTIMATED };
 }

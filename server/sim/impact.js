@@ -19,7 +19,7 @@ const DOMAIN_GROUPS = [
   ['quality', 'Quality'], ['energy', 'Energy'], ['process', 'Process'], ['utilities', 'Utilities & site'], ['data', 'Data'],
 ];
 const GROUP_OF = { quality: 'quality', energy: 'energy', process: 'process', data: 'data', utilities: 'utilities', facility: 'utilities', safety: 'utilities', yard: 'utilities', security: 'utilities' };
-const NOTE = `Every ₹ figure is a simulated, estimated monthly impact from the advisory engine, before verification. ${ESTIMATED}`;
+const NOTE = `Every ₹ figure is a simulated, estimated impact from the advisory engine, before verification — monthly for most advisories; a predictive-maintenance advisory (PM) carries a one-off avoided breakdown cost instead. ${ESTIMATED}`;
 
 /** One row per non-dismissed advisory: live ones from ADV.list(), plus cleared ones kept in the ledger. */
 function entries() {

@@ -59,7 +59,7 @@ export function AdvRow({ a, rank, compact, onApplied, onNavigate, onDismiss }) {
         <span className="adv-rank">{rank}</span>
         <button type="button" className="adv-main" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           <span className="adv-title">{a.title}</span>
-          <span className="adv-sub">{a.plantName} · {a.domain} · {a.confidence}% confidence{a.impactLakh ? ` · ₹${a.impactLakh} lakh/mo` : ''}</span>
+          <span className="adv-sub">{a.plantName} · {a.domain} · {a.confidence}% confidence{a.impactLakh ? ` · ₹${a.impactLakh} lakh${a.impactOnce ? ' one-off' : '/mo'}` : ''}</span>
         </button>
         <StatusChip tone={a.status === 'applied' ? 'success' : SEV_TONE[a.severity]}>{a.status === 'applied' ? 'Applied' : a.severity}</StatusChip>
         {open ? <ChevronDown size={14} className="faint" /> : <ChevronRight size={14} className="faint" />}

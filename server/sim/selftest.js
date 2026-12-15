@@ -144,5 +144,35 @@ console.log('Before → Now proof');
   if (a.source === 'scenario') check(SC2.active.find((s) => s.key === a.key && s.plant === a.plant)?.applied.has(0), 'proof: applying no longer feeds the scenario');
 }
 
+console.log('Predictive maintenance');
+{
+  const AS = require('./assets');
+  const ADV = require('./advisory');
+  const TWIN2 = require('./twin');
+  for (const pid of Object.keys(byId)) {
+    const a1 = AS.list(pid); const a2 = AS.list(pid);
+    check(JSON.stringify(a1) === JSON.stringify(a2), `${pid}: asset list not deterministic`);
+    const idx = Number(I.card('m.assetHealth', { plant: pid }).raw);
+    const mean = a1.reduce((s, x) => s + x.health, 0) / a1.length;
+    check(Math.abs(mean - idx) < 0.1, `${pid}: mean asset health ${mean.toFixed(2)} ≠ m.assetHealth ${idx.toFixed(2)}`);
+    check(a1.every((x) => x.health <= 100 && x.health > 50 && x.daysLow <= x.daysToFailure && x.daysToFailure <= x.daysHigh && x.vibTrend.length === 14 && x.unplannedLakh > x.plannedLakh), `${pid}: asset fields out of range`);
+    check(AS.top(pid, 5).length === Math.min(5, a1.length) && AS.top(pid, 5).every((x, i, arr) => !i || arr[i - 1].daysToFailure <= x.daysToFailure || arr[i - 1].risk !== x.risk), `${pid}: top assets not ranked by risk`);
+  }
+  const pm = ADV.list().filter((a) => a.key === 'PM');
+  const urgent = AS.urgent();
+  check(pm.length <= 1, 'PM: more than one predictive-maintenance advisory');
+  check(!urgent || (pm.length === 1 && pm[0].assetId === urgent.id && urgent.daysToFailure < 14), 'PM: urgent asset has no advisory');
+  const under = Object.keys(byId).flatMap((pid) => AS.list(pid)).filter((x) => x.daysToFailure < 14 && !x.plannedStop);
+  check(!pm.length || under.some((x) => x.id === pm[0].assetId), 'PM: advisory raised for an asset not under 14 days');
+  if (pm[0]) {
+    const z = TWIN2.view(pm[0].plant).zones;
+    check(z.find((x) => x.id === pm[0].zone).advisories.some((x) => x.id === pm[0].id), 'PM: advisory not routed to the asset twin zone');
+    check(z.filter((x) => x.advisories.some((y) => y.id === pm[0].id)).length === 1, 'PM: advisory marks more than one twin zone');
+    check(z.find((x) => x.id === pm[0].zone).assets.some((x) => x.id === pm[0].assetId), 'PM: twin zone does not list the asset');
+    ADV.apply(pm[0].id, 0, { username: 'selftest' });
+    check(AS.byAssetId(pm[0].assetId).plannedStop && !ADV.list().some((a) => a.key === 'PM'), 'PM: applying did not book the planned stop');
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

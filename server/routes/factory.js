@@ -13,6 +13,7 @@ const YARD = require('../sim/yard');
 const SEC = require('../sim/security');
 const TWIN = require('../sim/twin');
 const IMPACT = require('../sim/impact');
+const ASSETS = require('../sim/assets');
 const { logAudit } = require('../sim/store');
 
 const router = express.Router();
@@ -25,6 +26,7 @@ const cards = (ids, f) => ids.map((id) => {
   return I.card(id, f);
 }).filter(Boolean);
 const series = (id, p, tf = '24H') => I.insight(id, { tf, filters: { plant: p } })?.series;
+const ASSET_NOTE = `Asset condition, days to failure and breakdown costs are simulated; costs are estimates (₹${ASSETS.CONTRIB_RS_PER_T}/t contribution assumed) — not Sagar maintenance data.`;
 const head = (p) => ({ plant: p, plantName: byId[p].name, type: byId[p].type, estimated: ESTIMATED });
 
 /* ── Command centre & twin ─────────────────────────────────────────────── */
@@ -35,6 +37,8 @@ router.get('/command', (req, res) => {
     ...head(p),
     cards: cards(['o.output', 'q.bis28', 'e.sec', 'b.zonesInBand', 'y.tat', 'x.camOnline'], { plant: p }),
     ehs: cards(['m.assetHealth', 'm.openWo', 'h.ltiFree', 's.hotWork'], { plant: p }),
+    assets: ASSETS.top(p, 5),
+    assetNote: ASSET_NOTE,
     ...c,
   });
 });
