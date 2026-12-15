@@ -12,6 +12,7 @@ import { kpisSection, tableSection, trendSection, barSection, plantFilter } from
 import { KpiRow } from '../components/Kpi';
 import { OverviewAdvisory } from '../components/Advisory';
 import GlobalSearch from '../components/Search';
+import ShiftReportButton from '../components/ShiftReport';
 import { TrendChart, BreakdownChart, Legend, fmtNum } from '../components/charts';
 import { PageHeader, Panel, PageState, Segmented, StatusChip, DownloadIcon, KV, RAG_TONE, usePlantParam } from '../components/ui';
 
@@ -91,7 +92,7 @@ export default function Overview() {
 
   return (
     <div className="page">
-      <PageHeader title="Fleet overview" actions={data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>} />
+      <PageHeader title="Fleet overview" actions={<><ShiftReportButton plant={plant} />{data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>}</>} />
       <OverviewAdvisory />
       <div className="page-search"><GlobalSearch /></div>
       <PageState data={data} error={error} reload={reload}>

@@ -174,5 +174,39 @@ console.log('Predictive maintenance');
   }
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+
+console.log('AI shift report');
+const pending = [];
+{
+  const SIA = require('../routes/sia');
+  const SECTIONS = ['summary', 'advisories', 'applied', 'alarms', 'power', 'data', 'data-notes', 'note'];
+  const keyWas = process.env.LLM_API_KEY; const fetchWas = global.fetch;
+  delete process.env.LLM_API_KEY;
+  global.fetch = () => { throw new Error('shift report must not call a model without a key'); };
+  pending.push((async () => {
+    const fleet = await SIA.shiftReport(null);
+    const one = await SIA.shiftReport('MTP');
+    check(!fleet.llm && fleet.engine === 'templated', 'shift report: no-key report not templated');
+    check(JSON.stringify(fleet.sections.map((s) => s.id)) === JSON.stringify(SECTIONS), 'shift report: sections differ from the contract');
+    check(fleet.sections[0].body.length > 80 && /simulated|Simulated/.test(fleet.sections.at(-1).body), 'shift report: summary empty or note missing the simulated label');
+    check(one.scope === 'MTP' && one.sections.find((s) => s.id === 'power').rows.length === 1, 'shift report: plant scope not applied');
+    check(JSON.stringify((await SIA.shiftReport(null)).sections.map((s) => s.id)) === JSON.stringify(SECTIONS) && (await SIA.shiftReport(null)).sections[0].body === fleet.sections[0].body, 'shift report: templated summary not deterministic');
+    // With a key, a model writes only the summary; the sections stay the same. A failing model falls back to the template.
+    process.env.LLM_API_KEY = 'selftest-key';
+    global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Model-written summary.' } }] }) });
+    const llm = await SIA.shiftReport(null);
+    check(llm.llm && llm.sections[0].body === 'Model-written summary.' && JSON.stringify(llm.sections.slice(1)) === JSON.stringify(fleet.sections.slice(1)), 'shift report: model summary should replace only the summary section');
+    global.fetch = async () => { throw new Error('network down'); };
+    const origErr = console.error; console.error = () => {};
+    const fb = await SIA.shiftReport(null);
+    console.error = origErr;
+    check(!fb.llm && fb.sections[0].body === fleet.sections[0].body, 'shift report: failing model did not fall back to the template');
+    if (keyWas === undefined) delete process.env.LLM_API_KEY; else process.env.LLM_API_KEY = keyWas;
+    global.fetch = fetchWas;
+  })());
+}
+
+Promise.all(pending).then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+});

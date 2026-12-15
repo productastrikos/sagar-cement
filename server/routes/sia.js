@@ -13,6 +13,8 @@ const CN = require('../sim/connectivity');
 const PW = require('../sim/power');
 const LAB = require('../sim/lab');
 const IMPACT = require('../sim/impact');
+const SR = require('../sim/shiftReport');
+const { logAudit } = require('../sim/store');
 
 const router = express.Router();
 
@@ -114,5 +116,50 @@ router.post('/sia/ask', async (req, res) => {
   }
 });
 
+/**
+ * AI shift report. The sections always come from the live data (sim/shiftReport.js). If LLM_API_KEY is set the
+ * model writes only the summary paragraph, grounded in the same snapshot and under the S!a system rules; with no
+ * key, or on any failure, the templated summary is used — so the report always works.
+ */
+async function shiftReport(plant) {
+  const key = process.env.LLM_API_KEY;
+  if (!key) return SR.build(plant);
+  const provider = (process.env.LLM_PROVIDER || 'groq').toLowerCase();
+  const cfg = PROVIDERS[provider] || PROVIDERS.groq;
+  const model = process.env.LLM_MODEL || cfg.model;
+  const f = SR.facts(plant);
+  const scopeName = f.plants.length === 1 ? f.plants[0].name : 'all six plants';
+  const messages = [
+    { role: 'system', content: `${SYSTEM}\n\nCONTEXT:\n${snapshot('/')}\n\nSHIFT FACTS (scope: ${scopeName}):\n${SR.factsText(f)}` },
+    { role: 'user', content: `Write the shift handover summary for ${scopeName} as one short paragraph of plain sentences (under 150 words): what is open and what to deal with first, what was applied and its estimated impact, alarms, maximum demand and ToD status, and data health. Use only the context; label every rupee figure as simulated and estimated.` },
+  ];
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch(process.env.LLM_BASE_URL || cfg.url, {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: 600, ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low' } : {}) }),
+    });
+    const j = await r.json().catch(() => ({}));
+    const text = r.ok ? (j.choices?.[0]?.message?.content || '').replace(/[*#`|]/g, '').replace(/\n{2,}/g, ' ').trim() : '';
+    if (!text) { console.error('S!a shift report LLM error', r.status, j?.error?.message || ''); return SR.build(plant); }
+    return SR.build(plant, text, `${process.env.SIA_PROVIDER_LABEL || 'S!a'} · ${model}`);
+  } catch (e) {
+    console.error('S!a shift report LLM failed', e.name);
+    return SR.build(plant);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+router.post('/sia/shift-report', async (req, res) => {
+  const plant = req.body?.plant && byId[req.body.plant] ? req.body.plant : null;
+  const report = await shiftReport(plant);
+  logAudit(req.user, 'Generated AI shift report', `${report.scopeName} · ${report.shift.name}`);
+  res.json(report);
+});
+
 module.exports = router;
 module.exports.snapshot = snapshot;
+module.exports.shiftReport = shiftReport;

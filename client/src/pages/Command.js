@@ -14,6 +14,7 @@ import TwinPlan from '../components/TwinPlan';
 import { PageHeader, Panel, PageState, usePlantParam } from '../components/ui';
 import { AlarmList, DomainTile, PlantBar, SimNote } from '../components/factory';
 import { AssetTable, daysText } from '../components/Assets';
+import ShiftReportButton from '../components/ShiftReport';
 
 const ICON = { production: Factory, quality: Dna, energy: Zap, facility: Building2, utilities: Gauge, safety: Flame, yard: Truck, security: ShieldCheck, data: Cable };
 
@@ -39,7 +40,7 @@ export default function Command() {
   return (
     <div className="page">
       <PageHeader title="Plant command centre" subtitle="One plant, every domain: what is happening, why, what happens next and what to do about it"
-        actions={data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>} />
+        actions={<><ShiftReportButton plant={plant} />{data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>}</>} />
       <PageAdvisoryStrip pageId="command" match={(a) => a.plant === plant} />
       <PlantBar plant={plant} setPlant={setPlant} />
       <PageState data={data} error={error} reload={reload}>

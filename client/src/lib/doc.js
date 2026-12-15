@@ -10,3 +10,13 @@ export const trendSection = (id, title, series, dp = 1, label) => ({ id, type: '
 export const textSection = (id, title, body) => ({ id, type: 'text', title, body });
 export const aiSection = (id, title, body, bullets, engine) => ({ id, type: 'ai', title, body, bullets, engine });
 export const plantFilter = (plant, name) => (plant ? [{ k: 'Plant', v: name }] : [{ k: 'Plant', v: 'All six plants' }]);
+
+/** Turn an AI shift report (POST /sia/shift-report) into a Document Studio spec. */
+export const shiftReportSpec = (r) => ({
+  title: r.title, subtitle: r.subtitle, filters: [{ k: 'Scope', v: r.scopeName }, { k: 'Shift', v: `${r.shift.name} · ${r.shift.window} IST` }, { k: 'Summary by', v: r.llm ? r.engine : 'Templated from the live snapshot' }],
+  sections: r.sections.map((s) => {
+    if (s.type === 'table') return tableSection(s.id, s.title, s.cols, s.rows);
+    if (s.type === 'ai') return aiSection(s.id, s.title, s.body, s.bullets, s.engine);
+    return textSection(s.id, s.title, s.body);
+  }),
+});
