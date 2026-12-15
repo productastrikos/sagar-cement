@@ -18,6 +18,9 @@ The name: "CemSync" was rejected in research (Envirosoft already ships a CEMS mo
 | Predict process behaviour, optimise against product specs | **Predict & optimise** (soft sensor, 28-day forecaster, BIS IS 269/1489/455, what-if) |
 | Energy management, power automation, renewables | **Energy scorecard · Power automation · ToD & dispatch · Process efficiency** |
 | Corporate demo (architecture, connectivity, analytics) | **Fleet overview · AI advisory · Platform & architecture** |
+| Show what the AI is worth (added for the customer demo) | **AI impact** (`/impact`) — ₹ found vs approved per plant, model and domain, ₹ per tonne of cement; every applied advisory shows **Before → Now** on its KPI |
+| Know which machine fails next (added for the customer demo) | **Asset health** on the Plant command centre (top 5 by risk) and in each **Digital twin** zone — vibration, bearing temperature, days to likely failure, breakdown vs planned-stop cost; one `PM` advisory when an asset is under 14 days |
+| Hand the shift over (added for the customer demo) | **Generate shift report** on the Plant command centre and Fleet overview — opens in the Document Studio; works with or without an LLM key |
 
 Data: Sagar's real six plants (capacities, kilns, CPP/WHRS/solar/hydro), FY 2026–27 TGERC/APERC/MPERC/OERC ToD tariffs,
 BIS limits and the research's seven anomaly scenarios. Contract demand per plant and the Dachepalli kiln split are demo assumptions (flagged in `server/domain/plants.js`).
@@ -36,7 +39,7 @@ Everything is simulated — no plant connection.
 ```bash
 npm run install:all
 npm run dev            # API :4000 + client :3000
-npm run selftest       # 767 checks: card == drawer hero, forecast contract, determinism, scenario evidence, MD rules
+npm run selftest       # 1368 checks: card == drawer hero, forecast contract, determinism, scenario evidence, MD rules, AI impact totals, Before → Now snapshots, asset health vs m.assetHealth, shift report without a key
 ```
 
 Open http://localhost:3000. Demo accounts (password `Astrikos2026`): `admin`, `quality`, `process`, `energy`.
@@ -57,7 +60,7 @@ Open http://localhost:3000. Demo accounts (password `Astrikos2026`): `admin`, `q
 ```
 server/
   domain/   plants, tariffs, BIS specs, instrument & connector catalogue
-  sim/      scenarios, process, lab, connectivity, power, advisory, engine, selftest
+  sim/      scenarios, process, lab, connectivity, power, advisory, impact, assets, shiftReport, engine, selftest
   kpi/      registry (63 KPIs), history, forecast (§8.17), insight (drawer payload §8.16)
   routes/   core, data, quality, energy, platform
 client/src/
