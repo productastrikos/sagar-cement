@@ -12,6 +12,8 @@ import { PageHeader, Panel, PageState, Stat, StatusChip } from '../components/ui
 import { SimNote, Table } from '../components/factory';
 
 const lakh = (v) => num(v, 1);
+const PROOF_TONE = { recovered: 'success', recovering: 'info', waiting: 'neutral', steady: 'success' };
+const PROOF_WORD = { recovered: 'Recovered', recovering: 'Recovering', waiting: 'No change yet', steady: 'Holding' };
 const BAR = { open: 'var(--app-warning)', approved: 'var(--app-success)' };
 
 /** Open and approved ₹ as two stacked bars on one track, scaled to the largest row. */
@@ -112,6 +114,7 @@ export default function Impact() {
                   { h: 'Plant', render: (r) => r.plantName },
                   { h: 'Engine', render: (r) => r.engine },
                   { h: 'Impact ₹ lakh/mo (est.)', num: true, render: (r) => lakh(r.approvedLakh) },
+                  { h: 'Before → Now', render: (r) => (r.proof ? <>{r.proof.before.display} → {r.proof.now.display}{r.proof.unit ? ` ${r.proof.unit}` : ''} <StatusChip tone={PROOF_TONE[r.proof.status]}>{PROOF_WORD[r.proof.status]}</StatusChip></> : '—') },
                   { h: 'Applied', render: (r) => <>{fmtAgo(r.appliedAt)} <StatusChip tone={r.complete ? 'success' : 'info'}>{r.complete ? 'All actions' : 'Partly'}</StatusChip></> },
                 ]}
                 rows={data.applied} />

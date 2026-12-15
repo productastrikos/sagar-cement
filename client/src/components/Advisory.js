@@ -26,6 +26,27 @@ export function useApplyAdvisory(onDone) {
   };
 }
 
+const PROOF = { recovered: ['success', 'Recovered'], recovering: ['info', 'Recovering'], waiting: ['neutral', 'No change yet'], steady: ['success', 'Holding in band'] };
+const elapsed = (s) => (s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+
+/** Before → Now for an applied advisory: the KPI at the first Apply versus live, never a faked recovery. */
+export function ProofBlock({ p }) {
+  const [tone, word] = PROOF[p.status] || PROOF.waiting;
+  const u = p.unit ? ` ${p.unit}` : '';
+  return (
+    <div className="adv-proof">
+      <div className="adv-why">Before → Now · {p.label}</div>
+      <div className="adv-proof-row">
+        <span className="adv-proof-val">{p.before.display}<small>{u}</small></span>
+        <ArrowRight size={13} className="faint" aria-hidden="true" />
+        <span className={`adv-proof-val rag-text-${p.now.rag}`}>{p.now.display}<small>{u}</small></span>
+        <StatusChip tone={tone}>{word}</StatusChip>
+      </div>
+      <div className="faint small">{elapsed(p.elapsedS)} since the first action ({p.actionsApplied} of {p.actionsTotal} applied){p.impactLakh ? ` · ≈ ₹${p.impactLakh} lakh/mo (simulated / estimated)` : ''}</div>
+    </div>
+  );
+}
+
 /** Ranked, expandable advisory row (§10.1 anatomy). */
 export function AdvRow({ a, rank, compact, onApplied, onNavigate, onDismiss }) {
   const [open, setOpen] = useState(rank === 1 && !compact);
@@ -52,6 +73,7 @@ export function AdvRow({ a, rank, compact, onApplied, onNavigate, onDismiss }) {
           </ul>
           <div className="adv-why">Why this ranks here</div>
           <ul className="adv-reasons">{a.why.map((w) => <li key={w}>{w}</li>)}</ul>
+          {a.proof && <ProofBlock p={a.proof} />}
           {!compact && (
             <>
               <div className="adv-why">Recommended actions</div>

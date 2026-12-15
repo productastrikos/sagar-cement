@@ -126,5 +126,23 @@ console.log('AI impact ledger');
   check(L2.applied.some((r) => r.id === target.id), 'impact: applied advisory missing from the approved list');
 }
 
+console.log('Before → Now proof');
+{
+  const ADV = require('./advisory');
+  const SC2 = require('./scenarios');
+  const open = ADV.list().filter((a) => a.status === 'open' && !ADV.ledger[a.id]);
+  const a = open.find((x) => x.source === 'scenario') || open[0];
+  const cardBefore = a ? I.card(ADV.PRIMARY_KPI[a.key], { plant: a.plant }) : null;
+  ADV.apply(a.id, 0, { username: 'selftest' });
+  const rec = ADV.ledger[a.id];
+  check(rec && rec.before && Number.isFinite(Number(rec.before.raw)) && rec.before.kpi, `proof: ${a.id} stored no before-snapshot`);
+  check(cardBefore && rec.before.kpi && Math.abs(Number(rec.before.raw) - Number(cardBefore.raw)) < 1e-9, 'proof: before-snapshot is not the KPI value at the moment of apply');
+  const p = ADV.proofOf(a.id);
+  check(p && p.before.display === rec.before.display && p.actionsApplied === 1, 'proof: Before → Now not built from the stored snapshot');
+  check(p.status !== 'recovered' || rec.before.rag === 'normal', 'proof: reported recovered at the moment of apply');
+  check(ADV.list().find((x) => x.id === a.id)?.proof?.kpi === rec.before.kpi, 'proof: advisory list item carries no proof');
+  if (a.source === 'scenario') check(SC2.active.find((s) => s.key === a.key && s.plant === a.plant)?.applied.has(0), 'proof: applying no longer feeds the scenario');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

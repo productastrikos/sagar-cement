@@ -366,3 +366,9 @@ body:has(.app-drawer) .sia-dock, body:has(.app-studio) .sia-dock, body:has(.app-
 .filter-bar > .fb-field.fb-wide { max-width:none; }
 .filter-bar > .fb-field.fb-wide, .filter-bar > .fb-field:has(> .app-timeframe-control) { flex:0 0 auto; max-width:none; }
 @media (max-width:640px){ .twin-legend{display:none} }
+
+/* Before → Now proof on an applied advisory */
+.adv-proof { margin:8px 0 10px; padding:10px 12px; border-radius:10px; background:var(--app-surface-soft); border:1px solid var(--app-border-soft); }
+.adv-proof-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:2px 0 4px; }
+.adv-proof-val { font-family:'Lexend Deca',sans-serif; font-weight:700; font-size:16px; color:var(--app-text); }
+.adv-proof-val small { font-size:11px; font-weight:500; color:var(--app-text-faint); }

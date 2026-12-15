@@ -39,6 +39,20 @@ const effects = { pfFix: {}, todAdopted: {}, solarCleaned: {}, falseAirFix: {} }
 let cache = [];
 let builtAt = 0;
 
+// One primary KPI per advisory key: the signal the advisory is about. Before → Now proof reads it.
+const PRIMARY_KPI = {
+  S1: 'q.fcaoInSpec', S2: 'q.hFactor', S3: 'e.shc', S4: 'p.coolerEff', S5: 'q.gypsumDehyd', S6: 'q.p28Risk', S7: 'd.completeness', E1: 'pw.md',
+  F1: 'b.labTemp', F2: 'b.mccTemp', F3: 'u.airP', F4: 'u.ctApproach', F5: 'u.dgReady', F6: 'y.queue', F7: 'x.camOnline', F8: 's.hydrantP',
+  PF: 'pw.pf', TOD: 'e.powerCost', GIVE: 'q.giveaway', PR: 'ds.solarPr', WAN: 'd.completeness', DLQ: 'd.completeness',
+};
+
+/** The primary KPI's card for an advisory at its plant (lazy require: insight → registry → advisory). */
+function kpiNow(key, plant) {
+  const id = PRIMARY_KPI[key];
+  const c = id ? require('../kpi/insight').card(id, { plant }) : null;
+  return c ? { kpi: id, label: c.label, unit: c.unit, raw: c.raw, display: c.value, rag: c.rag } : null;
+}
+
 const fmtL = (v) => `₹${round(v, 1)} lakh`;
 
 function scenarioAdvisories() {
@@ -216,7 +230,7 @@ function build() {
     const status = dec.dismissed ? 'dismissed' : allApplied ? 'applied' : 'open';
     const score = SEV_W[a.severity] * (a.confidence / 100) * (1 + Math.log10(1 + (a.impactLakh || 0)));
     return {
-      ...a, actions, status, tone: SEV_TONE[a.severity], score: round(score, 2),
+      ...a, actions, status, tone: SEV_TONE[a.severity], score: round(score, 2), proof: proofOf(a.id),
       why: [
         `${a.severity[0].toUpperCase()}${a.severity.slice(1)} severity · ${a.confidence}% confidence`,
         a.impactLakh ? `Estimated impact ${fmtL(a.impactLakh)} a month` : 'Protects data integrity rather than cost',
@@ -229,6 +243,26 @@ function build() {
   return list;
 }
 
+/**
+ * Before → Now for an applied advisory: the primary KPI when the first action was applied, and live now.
+ * 'recovered' only once the KPI is back in band and has moved the right way; otherwise 'recovering' (moving
+ * the right way) or 'waiting' (not moving yet). Read-only — it never feeds back into the simulation.
+ */
+function proofOf(id) {
+  const rec = ledger[id];
+  if (!rec?.before) return null;
+  const now = kpiNow(rec.key, rec.plant);
+  if (!now) return null;
+  const { byKpi } = require('../kpi/registry');
+  const dir = byKpi[rec.before.kpi]?.goodUp === false ? -1 : 1;
+  const moved = (Number(now.raw) - Number(rec.before.raw)) * dir;
+  const tol = Math.max(Math.abs(Number(rec.before.raw)) * 0.005, 1e-6);
+  const inBand = now.rag === 'normal';
+  const status = inBand && rec.before.rag === 'normal' ? 'steady' : inBand && moved > tol ? 'recovered' : moved > tol ? 'recovering' : 'waiting';
+  return { kpi: rec.before.kpi, label: rec.before.label, unit: rec.before.unit, before: { display: rec.before.display, raw: rec.before.raw, rag: rec.before.rag }, now: { display: now.display, raw: now.raw, rag: now.rag },
+    appliedAt: new Date(rec.firstAt).toISOString(), elapsedS: Math.round((Date.now() - rec.firstAt) / 1000), status, impactLakh: rec.impactLakh, actionsApplied: rec.applied.size, actionsTotal: rec.total };
+}
+
 function list() { return Date.now() - builtAt > 2000 ? build() : cache; }
 
 function apply(id, idx, user) {
@@ -238,9 +272,10 @@ function apply(id, idx, user) {
   if (!act) return null;
   decisions[id] = decisions[id] || { applied: new Set() };
   decisions[id].applied.add(idx);
+  const before = ledger[id] ? null : kpiNow(a.key, a.plant); // read before any effect below changes the signal
   const rec = ledger[id] || (ledger[id] = {
     id, key: a.key, source: a.source, title: a.title, short: a.short, domain: a.domain, plant: a.plant, plantName: a.plantName, engine: a.engine,
-    impactLakh: a.impactLakh || 0, route: a.route, total: a.actions.length, applied: new Set(), firstAt: Date.now(),
+    impactLakh: a.impactLakh || 0, route: a.route, total: a.actions.length, applied: new Set(), firstAt: Date.now(), before,
   });
   rec.applied.add(idx);
   if (a.source === 'scenario') {
@@ -268,4 +303,4 @@ function tickEffects() {
   for (const pid of Object.keys(effects.pfFix)) { const st = PW.power[pid]; st.pf = Math.min(0.992, st.pf + 0.004); }
 }
 
-module.exports = { list, build, apply, dismiss, ledger, effects, tickEffects, giveaway, SEV_TONE };
+module.exports = { list, build, apply, dismiss, ledger, proofOf, PRIMARY_KPI, effects, tickEffects, giveaway, SEV_TONE };

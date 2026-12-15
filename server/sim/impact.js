@@ -60,7 +60,7 @@ function ledger() {
   const domains = DOMAIN_GROUPS.map(([key, label]) => ({ key, label, ...roll(rows.filter((r) => r.group === key)) }));
   const applied = rows.filter((r) => r.appliedAt).sort((a, b) => b.appliedAt - a.appliedAt).map((r) => ({
     id: r.id, key: r.key, title: r.short || r.title, plant: r.plant, plantName: r.plantName, domain: r.group, engine: r.engine, impactLakh: round(r.impactLakh, 1),
-    approvedLakh: round(r.approvedLakh, 1), appliedAt: new Date(r.appliedAt).toISOString(), complete: r.frac >= 1, route: r.route,
+    approvedLakh: round(r.approvedLakh, 1), appliedAt: new Date(r.appliedAt).toISOString(), complete: r.frac >= 1, route: r.route, proof: ADV.proofOf(r.id),
   }));
   return { estimated: NOTE, basis: 'Monthly estimate per advisory · ₹ per tonne uses live cement output (TPD × 30 days)', fleet, plants, engines, domains, applied };
 }
