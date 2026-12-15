@@ -9,6 +9,11 @@ const SC = require('./scenarios');
 const { clamp, round, gauss, ar1, istHour, istMonth } = require('./util');
 
 const power = {};
+/** Demo clock: while E1 runs at a plant, that plant's power picture is pinned to
+ *  18:40 IST so the peak-window story holds whatever time the demo is given. */
+const DEMO_HOUR = 18 + 40 / 60;
+const demoClock = (pid) => SC.active.some((a) => a.key === 'E1' && a.plant === pid);
+const hourFor = (pid) => (demoClock(pid) ? DEMO_HOUR : istHour());
 const MD_SAMPLES = 30; // one sample per tick; shown as a 15-minute window at 30 s spacing
 
 /** Solar output fraction by IST hour (clear-sky bell, ~19% daily capacity factor). */
@@ -47,7 +52,7 @@ function init() {
 }
 
 function stepPlant(p, st) {
-  const hour = istHour();
+  const hour = hourFor(p.id);
   // E1: mills ramp toward 122% of contract demand over ~3 minutes unless people act.
   let rampMw = 0;
   const e1 = SC.active.find((a) => a.key === 'E1' && a.plant === p.id);
@@ -103,7 +108,7 @@ function mdExposure(p, projectedPct) {
   const t = STATE_TARIFFS[p.state];
   const cmd = p.power.cmdKva;
   const month = istMonth();
-  const slot = rateAt(p.state, p.power.gridKv, istHour(), month).slot;
+  const slot = rateAt(p.state, p.power.gridKv, Math.floor(hourFor(p.id)), month).slot;
   if (projectedPct <= 100) return { rs: 0, text: 'No penalty — projected demand stays inside contract demand' };
   const excessKva = ((projectedPct - 100) / 100) * cmd;
   const kva = Math.round(excessKva).toLocaleString('en-IN');
@@ -171,4 +176,4 @@ function dispatchDay(plantId, shiftHours = 0) {
   };
 }
 
-module.exports = { power, init, tick, supplyAt, mdForecast, mdExposure, dispatchDay, baseLoadMw, solarFrac, MD_SAMPLES };
+module.exports = { power, hourFor, demoClock, init, tick, supplyAt, mdForecast, mdExposure, dispatchDay, baseLoadMw, solarFrac, MD_SAMPLES };

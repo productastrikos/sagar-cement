@@ -65,7 +65,7 @@ router.get('/power', (req, res) => {
   const t = STATE_TARIFFS[pl.state];
   const gridKva = (s.Grid * 1000) / st.pf;
   const e1 = SC.active.find((a) => a.key === 'E1' && a.plant === p);
-  const hour = istHour();
+  const hour = Math.floor(PW.hourFor(p));
   const slots = curve(pl.state, pl.power.gridKv, istMonth());
   const next = slots.slice(hour + 1).concat(slots).find((x) => x.slot !== s.slot);
   const monthKwh = PW.baseLoadMw(pl) * 1000 * 720 * (s.Grid / Math.max(0.1, s.load));
@@ -85,6 +85,7 @@ router.get('/power', (req, res) => {
       feeders: st.feeders.map((f, i) => ({ key: f.key, name: f.name, bus: i % 2 ? 'B' : 'A', kw: Math.round(f.kw), pf: round(f.pf, 3), thd: round(f.thd, 1), vfd: f.vfd, shiftable: f.shiftable, rescheduled: f.rescheduled, loadPct: round((f.kw / (PW.baseLoadMw(pl) * 1000 * f.share * 1.25)) * 100, 0) })),
     },
     md: { samples: st.md, forecast: PW.mdForecast(p), projected: st.projected, live: st.md[st.md.length - 1], exposure: PW.mdExposure(pl, st.projected), warnAt: 95, cmdKva: pl.power.cmdKva, note: 'Demo runs the 15-minute window 6× faster than real time (one sample per 5 s, plotted at 30 s spacing).' },
+    demoClock: PW.demoClock(p) ? '18:40' : null,
     e1: e1 ? { active: true, level: round(e1.level, 2), applied: e1.applied.size, of: SC.DEFS.E1.actions.length, advisoryId: `ADV-E1-${p}` } : { active: false },
     tariff: { slot: s.slotLabel, rate: s.rate, unit: s.unit, nextSlot: next ? `${next.slotLabel} at ${String(next.hour).padStart(2, '0')}:00 (₹${next.rate})` : null, mdRule: t.mdRule, pfRule: t.pfRule, demandPerKva: t.demandPerKva },
     kvahLossLakh: s.unit === 'kVAh' ? round((monthKwh * s.rate * (1 / st.pf - 1)) / 1e5, 2) : 0,

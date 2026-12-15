@@ -110,6 +110,9 @@ const PAGES = [
   ['Fleet overview', '/'], ['Connectivity & data health', '/connectivity'], ['Lab integration', '/lab'], ['Material genealogy', '/genealogy'],
   ['Quality workbench', '/quality'], ['Predict & optimise', '/prediction'], ['Field & vision', '/field'], ['Energy scorecard', '/energy'],
   ['Power automation', '/power'], ['ToD & dispatch', '/dispatch'], ['Process efficiency', '/efficiency'], ['AI advisory', '/advisory'], ['Platform & architecture', '/platform'],
+  ['Plant command centre', '/command'], ['Digital twin', '/twin'], ['Facility & utilities', '/utilities'], ['Buildings & HVAC', '/utilities/hvac'],
+  ['Compressed air', '/utilities/air'], ['Cooling water', '/utilities/cooling'], ['Power quality & DG', '/utilities/power'], ['Water & emissions', '/utilities/water'],
+  ['Fire & life safety', '/utilities/fire'], ['Yard & logistics', '/yard'], ['Security & access', '/security'], ['My workspace', '/workspace'],
 ];
 router.get('/search', (req, res) => {
   const q = String(req.query.q || '').toLowerCase().trim();

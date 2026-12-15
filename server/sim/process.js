@@ -101,7 +101,9 @@ function tick() {
     ps.mills.forEach((m) => m.tags.forEach((t) => step(t, p.id, m.id, 'm')));
     if (ps.gu) ps.gu.forEach((t) => step(t, p.id, 'CM1', 'g'));
     ps.pack.forEach((t) => step(t, p.id, null, 'pk'));
-    ps.cementTph = clamp(ar1(ps.cementTph, cementTph(p), cementTph(p) * 0.008, 0.9), cementTph(p) * 0.95, cementTph(p) * 1.05);
+    // p:output — smart-factory scenarios (F2 MCC-room derate) trim mill throughput.
+    const tgt = cementTph(p) * (1 + SC.bias(p.id, null, 'p:output'));
+    ps.cementTph = clamp(ar1(ps.cementTph, tgt, cementTph(p) * 0.008, 0.9), tgt * 0.95, tgt * 1.05);
   }
 }
 

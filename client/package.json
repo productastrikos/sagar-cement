@@ -6,6 +6,7 @@
     "@astrikos/sia-copilot": "file:vendor/astrikos-sia-copilot-1.0.0-ciq.1.tgz",
     "@fontsource/lato": "^5.1.0",
     "@fontsource/lexend-deca": "^5.1.0",
+    "@react-three/fiber": "^8.17.10",
     "@testing-library/jest-dom": "^5.17.0",
     "@testing-library/react": "^13.4.0",
     "@testing-library/user-event": "^13.5.0",
@@ -19,6 +20,7 @@
     "react-router-dom": "^6.20.0",
     "react-scripts": "5.0.1",
     "recharts": "^2.12.7",
+    "three": "^0.169.0",
     "web-vitals": "^2.1.4",
     "xlsx": "^0.18.5"
   },

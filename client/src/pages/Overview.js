@@ -2,8 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { MapContainer, Marker, TileLayer, Tooltip as LTooltip } from 'react-leaflet';
-import L from 'leaflet';
+import FleetMap from '../components/FleetMap';
 import { ArrowRight, Download, Factory, X } from 'lucide-react';
 import { usePoll } from '../lib/live';
 import { useStudio } from '../lib/studio';
@@ -103,18 +102,8 @@ export default function Overview() {
           <section className="astk-panel is-flush">
             <div className="map-wrap map-panel">
               <div className="map-shell">
-                <MapContainer center={[19.2, 80.2]} zoom={5} minZoom={4} maxZoom={9} scrollWheelZoom={false} style={{ height: '100%' }} attributionControl>
-                  <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />
-                  <Marker position={[data.hq.lat, data.hq.lng]} icon={L.divIcon({ className: '', html: '<div class="hq-marker"></div>', iconSize: [12, 12] })}>
-                    <LTooltip direction="top" offset={[0, -6]}>{data.hq.name}</LTooltip>
-                  </Marker>
-                  {data.plants.map((p) => (
-                    <Marker key={p.id} position={[p.lat, p.lng]} eventHandlers={{ click: () => setPreview(p) }}
-                      icon={L.divIcon({ className: '', html: `<div class="plant-marker h-${markerRag(p, mode)} ${p.type === 'grinding' ? 'is-grinding' : ''}"></div>`, iconSize: [18, 18] })}>
-                      <LTooltip direction="top" offset={[0, -8]}>{p.name} · {p.type === 'integrated' ? 'integrated' : 'grinding'} · {mode === 'energy' ? `${p.sec} kWh/t` : mode === 'data' ? `${p.completeness}% complete` : p.health}</LTooltip>
-                    </Marker>
-                  ))}
-                </MapContainer>
+                <FleetMap plants={data.plants} hq={data.hq} ragOf={(p) => markerRag(p, mode)} onPick={setPreview}
+                  label={(p) => (mode === 'energy' ? `${p.sec} kWh/t` : mode === 'data' ? `${p.completeness}% complete` : `${p.type === 'integrated' ? 'Integrated' : 'Grinding'} · ${p.health}`)} />
                 <div className="map-title"><div className="map-title-name">Six plants across four states</div><div className="faint small">Click a plant for its live picture</div></div>
                 <div className="map-controls"><Segmented label="Map mode" options={MODES} value={mode} onChange={setMode} /></div>
                 <div className="map-float map-legend">
@@ -124,11 +113,13 @@ export default function Overview() {
                   <div className="lg-row"><i className="lg-dot" style={{ background: t['app-danger'] }} /> Critical</div>
                   <div className="lg-sub">Shape</div>
                   <div className="lg-row"><i className="lg-dot" style={{ background: t['app-text-faint'] }} /> Integrated plant</div>
-                  <div className="lg-row"><i className="lg-dot" style={{ background: t['app-text-faint'], borderRadius: 3 }} /> Grinding unit · ▪ HQ Hyderabad</div>
+                  <div className="lg-row"><i className="lg-dot" style={{ background: t['app-text-faint'], borderRadius: 3, transform: 'rotate(45deg)' }} /> Grinding unit</div>
+                  <div className="lg-row"><i className="lg-dot" style={{ background: t['app-accent'], borderRadius: 3 }} /> HQ Hyderabad</div>
+                  <div className="lg-sub">Schematic · not to scale</div>
                 </div>
               </div>
             </div>
-            <div className="map-legend-strip"><span className="faint small">Colour shows the worst band among 28-day pass rate, SEC, data completeness, MD and free lime ({mode} mode). Basemap © OpenStreetMap.</span></div>
+            <div className="map-legend-strip"><span className="faint small">Colour shows the worst band among 28-day pass rate, SEC, data completeness, MD and free lime ({mode} mode). Schematic positions, not a survey map.</span></div>
           </section>
 
           <div className="split-wide">

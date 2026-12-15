@@ -23,6 +23,12 @@ const Power = lazy(() => import('./pages/Power'));
 const Dispatch = lazy(() => import('./pages/Dispatch'));
 const Efficiency = lazy(() => import('./pages/Efficiency'));
 const Platform = lazy(() => import('./pages/Platform'));
+const Command = lazy(() => import('./pages/Command'));
+const Twin = lazy(() => import('./pages/Twin'));
+const Utilities = lazy(() => import('./pages/Utilities'));
+const Yard = lazy(() => import('./pages/Yard'));
+const Security = lazy(() => import('./pages/Security'));
+const Workspace = lazy(() => import('./pages/Workspace'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 function Authed() {
@@ -50,6 +56,13 @@ function Authed() {
                 <Route path="/dispatch" element={<Dispatch />} />
                 <Route path="/efficiency" element={<Efficiency />} />
                 <Route path="/platform" element={<Platform />} />
+                <Route path="/command" element={<Command />} />
+                <Route path="/twin" element={<Twin />} />
+                <Route path="/utilities" element={<Utilities />} />
+                <Route path="/utilities/:area" element={<Utilities />} />
+                <Route path="/yard" element={<Yard />} />
+                <Route path="/security" element={<Security />} />
+                <Route path="/workspace" element={<Workspace />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

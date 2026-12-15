@@ -62,14 +62,14 @@ export default function Login() {
             <span className="app-label">Username</span>
             <span className="row" style={{ position: 'relative' }}>
               <User size={15} className="faint" style={{ position: 'absolute', left: 10 }} />
-              <input id="ciq-user" ref={userRef} className="app-input" style={{ paddingLeft: 32, height: 40 }} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="admin" />
+              <input id="ciq-user" ref={userRef} className="app-input" style={{ paddingLeft: 32, height: 40 }} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="Username" />
             </span>
           </label>
           <label className="app-field" htmlFor="ciq-pass">
             <span className="app-label">Password</span>
             <span className="row" style={{ position: 'relative' }}>
               <Lock size={15} className="faint" style={{ position: 'absolute', left: 10 }} />
-              <input id="ciq-pass" ref={passRef} className="app-input" style={{ paddingLeft: 32, paddingRight: 40, height: 40 }} type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="••••••••" />
+              <input id="ciq-pass" ref={passRef} className="app-input" style={{ paddingLeft: 32, paddingRight: 40, height: 40 }} type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="Password" />
               <button type="button" className="icon-btn sm" style={{ position: 'absolute', right: 6 }} onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={14} /> : <Eye size={14} />}</button>
             </span>
           </label>

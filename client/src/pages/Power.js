@@ -124,8 +124,10 @@ export default function Power() {
             <div className="row wrap gap-12">
               <button type="button" className="app-control-btn btn-md" onClick={ramp} disabled={data.e1.active}><Zap size={14} /> {data.e1.active ? 'Ramp in progress' : 'Ramp the mills inside the peak window'}</button>
               <span className="row small"><span className={`slot slot-${data.tariff.slot.toLowerCase().replace('-', '')}`}>{data.tariff.slot}</span> ₹{data.tariff.rate}/{data.tariff.unit} now · next: {data.tariff.nextSlot}</span>
+              {data.demoClock && <StatusChip tone="ai">Demo clock {data.demoClock} IST</StatusChip>}
               {data.e1.active && <StatusChip tone="warning">E1 live · {data.e1.applied}/{data.e1.of} actions applied</StatusChip>}
             </div>
+            {!data.e1.active && <p className="faint small" style={{ margin: '8px 0 0', maxWidth: 'none' }}>Starting the ramp pins this plant's clock to 18:40 IST, inside the evening peak slot, so the demo tells the same story at any time of day.</p>}
             <p className="faint small" style={{ margin: '10px 0 0', maxWidth: 'none' }}>
               Kilns must run 24×7, but cement and raw mills sit between silos. When they ramp together in a peak slot, the 15-minute window heads for the contract demand.
               {plant === 'DCP' ? ' At Dachepalli the 30 MW CPP is non-operational, so every extra megawatt lands on the grid.' : ''}

@@ -29,6 +29,8 @@ export default function Dispatch() {
   const { data, error, reload } = usePoll('/dispatch', { plant, shift }, 10000);
   const d = data?.dispatch;
   const rows = (d?.rows || []).map((r) => ({ h: `${String(r.hour).padStart(2, '0')}:00`, rate: r.rate, slot: r.slotLabel, baseLoad: r.base.load, ...Object.fromEntries(SOURCES.map(([k]) => [k, r[view][k]])) }));
+  // Load moved out of a slot is drawn as a ghost band between the optimised stack and the baseline line (handoff 11 #12).
+  rows.forEach((r) => { const tot = SOURCES.reduce((a, [k]) => a + (r[k] || 0), 0); r.shifted = view === 'opt' && r.baseLoad - tot > 0.05 ? [tot, r.baseLoad] : null; });
   const curves = data ? Array.from({ length: 24 }, (_, h) => ({ h: `${String(h).padStart(2, '0')}`, ...Object.fromEntries(data.tariffs.map((x) => [x.state, x.curve[h].rate])) })) : [];
   const tt = tooltipStyle(t);
 
@@ -68,7 +70,7 @@ export default function Dispatch() {
         {data && <>
           <KpiRow cards={data.cards} />
           <Panel title={`24-hour supply plan · ${data.plantName}`} eyebrow={`${view === 'opt' ? 'Optimised' : 'Baseline'} · MW by source, cheapest first · dashed line = grid rate (₹ per billing unit)`}
-            actions={<><Legend items={[...SOURCES.map(([k, c]) => ({ kind: 'dot', color: t[c], label: k })), ...(view === 'opt' ? [{ kind: 'line', dash: 'dotted', color: t['app-chart-ref'], label: 'Baseline load' }] : []), { kind: 'line', dash: 'dashed', color: t['app-danger'], label: 'Grid ₹/unit' }]} />
+            actions={<><Legend items={[...SOURCES.map(([k, c]) => ({ kind: 'dot', color: t[c], label: k })), ...(view === 'opt' ? [{ kind: 'band', color: t['app-forecast-ghost'], label: 'Shifted out' }, { kind: 'line', dash: 'dotted', color: t['app-chart-ref'], label: 'Baseline load' }] : []), { kind: 'line', dash: 'dashed', color: t['app-danger'], label: 'Grid ₹/unit' }]} />
               <DownloadIcon label="Download supply plan" onClick={download} /></>}>
             <div role="img" aria-label={`24-hour ${view} supply plan for ${data.plantName}`}>
               <ResponsiveContainer width="100%" height={280}>
@@ -79,6 +81,7 @@ export default function Dispatch() {
                   <YAxis yAxisId="rate" orientation="right" tick={tick(t)} axisLine={false} tickLine={false} width={40} domain={[3, 'auto']} />
                   <Tooltip {...tt} formatter={(v, n) => (n === 'Grid rate' ? `₹${v}` : `${Number(v).toFixed(2)} MW`)} />
                   {SOURCES.map(([k, c]) => <Area key={k} yAxisId="mw" type="stepAfter" dataKey={k} stackId="s" stroke={t[c]} fill={t[c]} fillOpacity={0.3} strokeWidth={1.2} isAnimationActive={false} />)}
+                  {view === 'opt' && <Area yAxisId="mw" type="stepAfter" dataKey="shifted" name="Shifted out" stroke={t['app-forecast']} strokeDasharray="3 3" strokeWidth={1} fill={t['app-forecast-ghost']} fillOpacity={1} isAnimationActive={false} connectNulls={false} tooltipType="none" />}
                   {view === 'opt' && <Line yAxisId="mw" type="stepAfter" dataKey="baseLoad" name="Baseline load" stroke={t['app-chart-ref']} strokeDasharray="2 3" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
                   <Line yAxisId="rate" type="stepAfter" dataKey="rate" name="Grid rate" stroke={t['app-danger']} strokeDasharray="5 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
                 </ComposedChart>

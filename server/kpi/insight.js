@@ -61,7 +61,8 @@ function dimAdjust(def, arr, filters) {
     const d = DIMS[dim];
     if (def.kind === 'sum') {
       const i = d.values.indexOf(val);
-      const share = d.shares?.[i] ?? 1 / d.values.length;
+      const shares = (d.sharesFor && filters.plant && d.sharesFor(filters.plant)) || d.shares;
+      const share = shares?.[i] ?? 1 / d.values.length;
       out = out.map((v) => v * share);
     } else {
       const r = (hrand(`${def.id}|${dim}|${val}`) - 0.5) * 2;
@@ -170,10 +171,10 @@ function card(id, filters = {}) {
     const per = ids.map((pid) => ({ pid, v: currentValue(def, { ...filters, plant: pid }) })).filter((x) => x.v != null);
     if (def.kind === 'sum') {
       const top = per.sort((a, b) => b.v - a.v)[0];
-      if (top && v) foot = `${byId[top.pid].name} leads · ${Math.round((top.v / v) * 100)}% of total`;
+      if (top && v) foot = `${top.pid} leads · ${Math.round((top.v / v) * 100)}% of total`;
     } else if (def.th) {
       const worst = per.sort((a, b) => (def.goodUp ? a.v - b.v : b.v - a.v))[0];
-      if (worst) foot = `Weakest: ${byId[worst.pid].name} ${fmt(def, worst.v)}`;
+      if (worst) foot = `Weakest: ${worst.pid} ${fmt(def, worst.v)}`;
     }
   } else if (filters.plant) foot = `${byId[filters.plant]?.name || ''} · ${threshText(def)}`;
   // Trend vs the prior period of the default comparison window.
@@ -185,7 +186,7 @@ function card(id, filters = {}) {
   return {
     id, label: def.label, value: fmt(def, v), raw: v, unit: def.unit, foot, icon: def.icon, tone: def.tone, ai: !!def.ai,
     rag: rag(def, v), filters,
-    trend: Math.abs(change) >= 0.05 ? { change: round(change, 1), good: def.goodUp ? change > 0 : change < 0, cap: def.grain === 'rec' ? 'vs prior 30d' : 'vs prior 24h' } : null,
+    trend: Math.abs(change) >= 0.05 ? { change: round(change, 1), good: def.goodUp ? change > 0 : change < 0, cap: def.grain === 'rec' ? '30d avg vs prior' : '24h avg vs prior' } : null,
   };
 }
 
@@ -282,7 +283,7 @@ function insight(id, { tf, filters = {}, dim } = {}) {
     id, tf: t, horizons,
     model: { fmt: def.unit, dp: def.dp, goodUp: def.goodUp, kind: def.kind, dims: def.dims, unit: def.unit },
     dimensions: dims,
-    hero: { value: v, display: fmt(def, v), sub: card(id, f).foot, trend: series.stats.change, caption: `vs prior ${t.toLowerCase()}`, rag: r, ragText: RAG_TEXT[r] },
+    hero: { value: v, display: fmt(def, v), sub: card(id, f).foot, trend: series.stats.change, caption: `${t} average vs the ${t} before`, rag: r, ragText: RAG_TEXT[r] },
     series, breakdown: bd, keyFigures, advisory: advisoryFor(def, series, bd, f),
     records: rec && rec.rows.length ? rec : rec ? { ...rec, rows: [] } : null,
     definition: bdDim !== 'plant' || Object.keys(f).some((k) => k !== 'plant') ? `${def.def} Breakdown slices other than plant are indicative in this demo.` : def.def,
