@@ -127,7 +127,8 @@ export default function Twin() {
                             <div className="small faint">{m.what}</div>
                           </div>
                         ))}
-                            {sel.overlays.ai && <div className="twin-ai-fc"><span className="adv-why">AI forecast · next 2 h</span><span className={`small rag-text-${sel.overlays.ai.rag}`}>{sel.overlays.ai.kpis[0].value}</span>{sel.overlays.ai.kpis[1] && <span className="small faint">{sel.overlays.ai.kpis[1].label} {sel.overlays.ai.kpis[1].value}</span>}</div>}
+                        <AssetAI assets={sel.assets} />
+                        {sel.overlays.ai && <div className="twin-ai-fc"><span className="adv-why">AI forecast · next 2 h</span><span className={`small rag-text-${sel.overlays.ai.rag}`}>{sel.overlays.ai.kpis[0].value}</span>{sel.overlays.ai.kpis[1] && <span className="small faint">{sel.overlays.ai.kpis[1].label} {sel.overlays.ai.kpis[1].value}</span>}</div>}
                       </div>
                     )}
                     {data.overlays.filter((o) => o.key !== 'health' && o.key !== 'ai' && sel.overlays[o.key]).map((o) => (
@@ -138,7 +139,6 @@ export default function Twin() {
                         ))}
                       </div>
                     ))}
-                    <AssetAI assets={sel.assets} />
                     {sel.advisories.length > 0 && <div><div className="adv-why">Open advisories</div>{sel.advisories.map((a) => <div key={a.id} className="row" style={{ marginTop: 4 }}><StatusChip tone={SEV_TONE[a.severity]}>{a.severity}</StatusChip><span className="small">{a.title}</span></div>)}</div>}
                     <button type="button" className="app-primary-btn btn-md" onClick={() => navigate(`${sel.route}?plant=${plant}`)}>Open {sel.name.split(' (')[0].toLowerCase()} page <ArrowRight size={13} /></button>
                   </div>
