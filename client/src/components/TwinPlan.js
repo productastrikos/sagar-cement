@@ -6,16 +6,23 @@ import React from 'react';
 export const RAG_VAR = { normal: 'var(--app-success)', warning: 'var(--app-warning)', critical: 'var(--app-danger)' };
 const BOUNDS = { x0: -280, x1: 260, z0: -160, z1: 175 };
 
-export default function TwinPlan({ zones, overlay = 'health', selected, onSelect, compact }) {
+export default function TwinPlan({ zones, flow = [], overlay = 'health', selected, onSelect, compact }) {
+  const byZ = Object.fromEntries(zones.map((z) => [z.id, z]));
   const W = BOUNDS.x1 - BOUNDS.x0; const H = BOUNDS.z1 - BOUNDS.z0;
   return (
     <svg className="twin-plan" viewBox={`${BOUNDS.x0} ${BOUNDS.z0} ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="group" aria-label="Plant plan view">
       <defs>
+        <marker id="tp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="var(--app-teal)" /></marker>
         <pattern id="tp-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--app-border)" strokeWidth="0.5" /></pattern>
       </defs>
       <rect x={BOUNDS.x0} y={BOUNDS.z0} width={W} height={H} fill="url(#tp-grid)" />
       {/* Plant roads */}
       <path d={`M ${BOUNDS.x0 + 10} 10 H ${BOUNDS.x1 - 10} M 150 10 V ${BOUNDS.z1 - 10} M -60 10 V 100`} stroke="var(--app-border-strong)" strokeWidth="6" strokeLinecap="round" fill="none" opacity="0.5" />
+      {/* Material flow */}
+      {flow.filter((f) => byZ[f.from] && byZ[f.to]).map((f) => {
+        const a = byZ[f.from]; const b = byZ[f.to];
+        return <line key={`${f.from}-${f.to}`} className="tp-flow" x1={a.x} y1={a.z} x2={b.x} y2={b.z} stroke={f.state === 'normal' ? 'var(--app-teal)' : RAG_VAR[f.state]} strokeWidth="1.6" strokeDasharray="5 4" markerEnd="url(#tp-arrow)" opacity="0.8"><title>{f.material}</title></line>;
+      })}
       {zones.map((z) => {
         const o = z.overlays?.[overlay];
         const rag = o?.rag;

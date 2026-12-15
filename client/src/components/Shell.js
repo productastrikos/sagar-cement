@@ -164,7 +164,7 @@ export default function Shell({ children }) {
             <span className="astk-lockup-text">
               <span className="astk-lockup-name">ASTRIKOS</span>
               <span className="astk-lockup-product">S!aP ClinkerIQ</span>
-              <span className="astk-lockup-descriptor">Sagar Cements · lab-to-plant intelligence</span>
+              <span className="astk-lockup-descriptor">Sagar Cements · AI smart-factory intelligence</span>
             </span>
           </span>
         </NavLink>

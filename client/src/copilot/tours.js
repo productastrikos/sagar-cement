@@ -23,6 +23,39 @@ export const TOURS = {
         say: 'Each drawer shows the trend, a forecast with its 95 percent range, the breakdown by plant, and what the AI recommends — with a branded download.' },
     ],
   },
+  command: {
+    title: 'Plant command centre', blurb: 'One plant, every domain',
+    steps: [
+      { path: '/command', title: 'One plant, every domain', target: 'h1',
+        say: 'Zooming into one plant: production, quality, energy, buildings, utilities, fire, yard, security and data — each tile shows its worst band, and the AI tells you what to deal with first.' },
+      { target: panel('Deal with first'), title: 'AI decides the order', optional: true,
+        say: 'This list is ranked by the AI on severity, confidence and rupee impact, so the shift in-charge starts with what matters most.' },
+    ],
+  },
+  twin: {
+    title: 'Digital twin & asset health', blurb: 'The plant as one live AI model, and which machine fails next',
+    steps: [
+      { path: '/twin', title: 'A live twin of the plant', target: '.twin-story', optional: true,
+        say: 'This is the digital twin of Mattampally, Sagar’s flagship integrated plant. Every zone is coloured from live KPIs, and the moving packets show material flowing from the quarry through the kiln to the trucks.' },
+      { target: panel('AI across'), title: 'AI in every zone', optional: true,
+        say: 'The violet chips mark where an AI model is running — soft sensors, forecasters, optimisers and vision. This panel counts them and shows the rupees at stake in the advisories they raised.' },
+      { target: btn('Walk the process'), click: 'after', title: 'How Sagar makes cement', optional: true,
+        say: 'Let me walk the process. At each step the camera flies to the zone and shows what happens there and which AI is helping.' },
+      { target: '.twin-walk', title: 'Step by step', optional: true, hold: 6000,
+        say: 'Quarry, raw mill, preheater, kiln, cooler, cement mill, silos and dispatch. Where an AI forecast is red, the model is warning about the next two hours — before the operator would see it.' },
+      { path: '/command', target: panel('Maintenance & EHS'), title: 'Asset health: which machine fails next', optional: true,
+        say: 'Under maintenance, the asset health panel ranks the riskiest machines — kiln drive, gearboxes, fans, compressors — by vibration, bearing temperature and health score, with an estimated number of days to likely failure and its range. Select one and the twin shows exactly where it sits. All of it is simulated for the demo, and the breakdown costs are estimates.' },
+    ],
+  },
+  utilities: {
+    title: 'Facility & utilities', blurb: 'BMS and plant utilities',
+    steps: [
+      { path: '/utilities', title: 'The systems around the process', target: 'h1',
+        say: 'The smart-factory layer: HVAC for the lab, control room and MCC rooms, compressed air, cooling water, diesel gensets, water and emissions, and fire protection — one BMS view, with AI spotting leaks, trips and drifts.' },
+      { target: panel('Alarms across utilities'), title: 'Alarms that matter', optional: true,
+        say: 'A hot XRF room ruins lab accuracy and a hot MCC room trips drives. The AI links each utility alarm to the process it will hurt.' },
+    ],
+  },
   connectivity: {
     title: 'Connectivity & data health', blurb: 'Data receipt that survives outages',
     steps: [
@@ -125,16 +158,6 @@ export const TOURS = {
         say: 'Every recommendation names its engine, shows its evidence and waits for a person. Apply it, and it is logged to the audit trail.' },
     ],
   },
-  twin: {
-    title: 'Digital twin & asset health', blurb: 'The plant as one live model, and which machine fails next',
-    steps: [
-      { path: '/twin', target: '.twin-wrap', title: 'The plant as one live model', optional: true,
-        say: 'The digital twin lays the whole plant out as one live model. Every zone is coloured by its live KPIs, and open advisories are pinned where they happen. Select a zone to see what the AI is watching there, including how many days a machine has left.',
-        value: 'One picture of the plant instead of a dozen screens.' },
-      { path: '/command', target: panel('Maintenance & EHS'), title: 'Asset health: which machine fails next', optional: true,
-        say: 'Under maintenance, the asset health panel ranks the riskiest machines — kiln drive, gearboxes, fans, compressors — by vibration, bearing temperature and health score, with an estimated number of days to likely failure and its range. The asset index agrees with the Asset health KPI. All of it is simulated for the demo, and the breakdown costs are estimates.' },
-    ],
-  },
   impact: {
     title: 'AI impact', blurb: 'What the AI found, and what people approved',
     steps: [
@@ -154,17 +177,17 @@ export const TOURS = {
   },
 };
 
-export const TOUR_ORDER = ['overview', 'connectivity', 'lab', 'field', 'genealogy', 'quality', 'prediction', 'energy', 'power', 'dispatch', 'efficiency', 'advisory', 'twin', 'impact', 'platform'];
+export const TOUR_ORDER = ['overview', 'command', 'twin', 'impact', 'utilities', 'connectivity', 'lab', 'field', 'genealogy', 'quality', 'prediction', 'energy', 'power', 'dispatch', 'efficiency', 'advisory', 'platform'];
 
 export const FULL_TOUR = buildFullTour({
   tours: TOURS,
   order: TOUR_ORDER,
   title: 'ClinkerIQ guided demo',
   intro: { path: '/', title: 'Welcome', target: 'h1', say: 'Welcome to S!aP ClinkerIQ. I will drive from here. Pause me, step back, jump to a chapter, or just ask a question at any time.' },
-  outro: { path: '/', title: 'Summary', target: 'h1', say: 'That is ClinkerIQ: stable lab and plant data, clinker-to-cement quality on true residence time, strength forecast on grinding day, and power cost optimised against four state tariffs. Ask me anything about the plants.' },
+  outro: { path: '/', title: 'Summary', target: 'h1', say: 'That is S!aP for Sagar Cements: a live digital twin with AI in every zone, smart-factory utilities and BMS, stable lab and plant data, clinker-to-cement quality on true residence time, strength forecast on grinding day, and power cost optimised against four state tariffs. Ask me anything about the plants.' },
 });
 
-const KEY_FOR = { '/': 'overview', '/connectivity': 'connectivity', '/lab': 'lab', '/field': 'field', '/genealogy': 'genealogy', '/quality': 'quality', '/prediction': 'prediction', '/energy': 'energy', '/power': 'power', '/dispatch': 'dispatch', '/efficiency': 'efficiency', '/advisory': 'advisory', '/twin': 'twin', '/command': 'twin', '/impact': 'impact', '/platform': 'platform' };
+const KEY_FOR = { '/': 'overview', '/command': 'command', '/twin': 'twin', '/impact': 'impact', '/utilities': 'utilities', '/connectivity': 'connectivity', '/lab': 'lab', '/field': 'field', '/genealogy': 'genealogy', '/quality': 'quality', '/prediction': 'prediction', '/energy': 'energy', '/power': 'power', '/dispatch': 'dispatch', '/efficiency': 'efficiency', '/advisory': 'advisory', '/platform': 'platform' };
 export function tourKeyForPath(pathname = '/') {
   return KEY_FOR[`/${pathname.split('/')[1] || ''}`] || 'overview';
 }
@@ -172,6 +195,9 @@ export function tourKeyForPath(pathname = '/') {
 const PROMPTS = {
   full: 'Take control of my screen and give me the full ClinkerIQ demo.',
   overview: 'Walk me through the fleet overview.',
+  command: 'Show me the plant command centre.',
+  twin: 'Show me the digital twin and where AI helps.',
+  utilities: 'Show me the facility and utilities.',
   connectivity: 'Show me how data receipt is stabilised.',
   lab: 'Show me the lab integration.',
   field: 'Show me the field sensors and cameras.',
@@ -183,7 +209,6 @@ const PROMPTS = {
   dispatch: 'Show me the ToD dispatch savings.',
   efficiency: 'Show me process efficiency.',
   advisory: 'Show me the AI advisory.',
-  twin: 'Show me the digital twin and asset health.',
   impact: 'Show me the AI impact.',
   platform: 'Show me the platform and requirement coverage.',
 };

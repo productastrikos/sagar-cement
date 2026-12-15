@@ -28,6 +28,7 @@ const PAGES = {
   '/': 'Fleet overview', '/advisory': 'AI advisory', '/impact': 'AI impact', '/command': 'Plant command centre (includes the asset health panel)', '/twin': 'Digital twin', '/connectivity': 'Connectivity & data health', '/lab': 'Lab integration', '/field': 'Field & vision',
   '/genealogy': 'Material genealogy', '/quality': 'Quality workbench', '/prediction': 'Predict & optimise', '/energy': 'Energy scorecard',
   '/power': 'Power automation', '/dispatch': 'ToD & dispatch', '/efficiency': 'Process efficiency', '/platform': 'Platform & architecture',
+  '/utilities': 'Facility & utilities (BMS: HVAC, compressed air, cooling water, emergency power, water & emissions, fire)', '/yard': 'Yard & logistics', '/security': 'Security & access', '/workspace': 'My workspace',
 };
 
 const KEY_KPIS = ['o.output', 'e.sec', 'e.shc', 'e.green', 'e.powerCost', 'pw.md', 'pw.pf', 'q.bis28', 'q.fcaoInSpec', 'q.giveaway', 'q.offSpec', 'd.completeness', 'a.open'];
@@ -65,9 +66,17 @@ function snapshot(path) {
   lines.push(`BIS 28-DAY MINIMUMS: ${Object.entries(BIS).map(([g, s]) => `${g} ${s.s28} MPa (${s.standard})`).join('; ')}.`);
   const risky = LAB.lab.batches.filter((b) => b.day < 28).map(LAB.batchView).filter((b) => b.atRisk).slice(0, 6);
   lines.push(`BATCHES AT 28-DAY RISK: ${risky.map((b) => `${b.id} ${b.grade} forecast ${b.p28} MPa`).join('; ') || 'none'}.`);
+  lines.push('DIGITAL TWIN (AI layer per plant; violet chips mark where each model runs; "AI forecast" overlay = where each zone is heading in the next 2 h; "Walk the process" steps through the plant in material order):');
+  for (const p of PLANTS) {
+    const t = TWIN.view(p.id);
+    lines.push(`- ${p.name}: ${t.story}. ${t.aiSummary.models} AI models live (${Object.entries(t.aiSummary.types).map(([k, n]) => `${n} ${k}`).join(', ')}). Process: ${t.stages.map((x) => x.title).join(' → ')}. Models: ${t.zones.flatMap((z) => z.ai.map((m) => `${m.name} @ ${z.name} [${m.output}]`)).join('; ')}.`);
+  }
+  lines.push('HOW SAGAR MAKES CEMENT: integrated plants (Mattampally, Dachepalli, Gudipadu, Jeerabad) quarry limestone from captive mines, grind raw meal, burn clinker in a preheater kiln at about 1,450 °C and grind cement (OPC 53/43, PPC). Grinding units (Bayyavaram near Vizag, Jajpur near Kalinganagar) receive clinker plus steel-plant slag and fly ash and grind PSC, PPC and composite cement. Sagar also sells SRC and GGBS.');
   lines.push('KEY STORY: residence-time aligned correlation of clinker alite vs 28-day strength at Mattampally is about r = 0.58 vs about 0.15 with a naive timestamp join. Forecaster MAE about 0.8 MPa on a chronological split. S!aP library: 300+ connectors and 25 pre-built models; this POC uses 8 models adapted to cement.');
   return lines.join('\n');
 }
+
+const TWIN = require('../sim/twin');
 
 const SYSTEM = `You are S!a (pronounced "See-ah"), the copilot inside S!aP ClinkerIQ by Astrikos, demoed to Sagar Cements.
 Answer using ONLY the CONTEXT below. Rules:

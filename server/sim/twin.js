@@ -11,10 +11,12 @@ const ADV = require('./advisory');
 const SEC = require('./security');
 const FAC = require('./facility');
 const ASSETS = require('./assets');
+const AIT = require('../domain/aiTwin');
 
 const OVERLAYS = [
   { key: 'health', label: 'Health' }, { key: 'process', label: 'Process' }, { key: 'quality', label: 'Quality' },
   { key: 'energy', label: 'Energy' }, { key: 'utilities', label: 'Utilities' }, { key: 'security', label: 'Security' },
+  { key: 'ai', label: 'AI forecast' },
 ];
 
 // Zone → KPI ids per overlay. Ids that do not apply to a plant are dropped.
@@ -63,6 +65,19 @@ function applies(id, pid) {
   return true;
 }
 
+// AI forecast overlay: where the zone is heading in the next 2 hours. An open
+// advisory with a predicted consequence escalates the zone; otherwise the
+// models see no escalation and the zone holds its current band.
+function forecast(now, zAdv) {
+  const top = zAdv.slice().sort((a, b) => RANK[a.severity === 'critical' || a.severity === 'high' ? 'critical' : 'warning'] - RANK[b.severity === 'critical' || b.severity === 'high' ? 'critical' : 'warning']).pop();
+  if (top) {
+    const inf = (top.evidence || []).find((e) => e.kind === 'INFERENCE');
+    const rag = top.severity === 'critical' || top.severity === 'high' ? 'critical' : 'warning';
+    return { rag, kpis: [{ id: 'ai.next', label: 'Next 2 h', value: inf ? inf.text : (top.short || top.title), unit: '', rag }, { id: 'ai.conf', label: 'Model confidence', value: `${top.confidence}%`, unit: '', rag: 'normal' }] };
+  }
+  return { rag: now === 'critical' ? 'warning' : 'normal', kpis: [{ id: 'ai.next', label: 'Next 2 h', value: now === 'normal' ? 'No escalation predicted' : 'Holding — no further escalation predicted', unit: '', rag: 'normal' }] };
+}
+
 function view(pid) {
   const site = PLANT_SITE[pid];
   const adv = ADV.list().filter((a) => a.plant === pid && a.status === 'open');
@@ -72,7 +87,7 @@ function view(pid) {
   const zones = site.twin.map((z) => {
     const map = ZONE_KPIS[z.id] || {};
     const overlays = {};
-    for (const o of OVERLAYS.filter((x) => x.key !== 'health' && x.key !== 'security')) {
+    for (const o of OVERLAYS.filter((x) => !['health', 'security', 'ai'].includes(x.key))) {
       const ks = (map[o.key] || []).filter((id) => applies(id, pid)).map(card);
       overlays[o.key] = ks.length ? { rag: worst(ks.map((k) => k.rag || 'normal')), kpis: ks.map((k) => ({ id: k.id, label: k.label, value: k.value, unit: k.unit, rag: k.rag })) } : null;
     }
@@ -87,9 +102,33 @@ function view(pid) {
     const zAdv = adv.filter((a) => (ADV_ZONES[a.key] || []).includes(z.id) && (!a.zone || a.zone === z.id));
     const all = Object.values(overlays).filter(Boolean);
     overlays.health = { rag: worst([...all.map((o) => o.rag), ...zAdv.map((a) => (a.severity === 'critical' ? 'critical' : 'warning'))]), kpis: all.flatMap((o) => o.kpis).slice(0, 4) };
-    return { ...z, assets: ASSETS.forZone(pid, z.id), overlays, advisories: zAdv.map((a) => ({ id: a.id, title: a.short || a.title, severity: a.severity })) };
+    // AI models running in this zone, with their live output; predictive-maintenance assets ride along.
+    const ai = (AIT.AI_MODELS[z.id] || []).map((m) => {
+      const k = m.kpi && applies(m.kpi, pid) ? card(m.kpi) : null;
+      return { name: m.name, type: m.type, what: m.what, output: k ? `${k.label}: ${k.value}${k.unit ? ` ${k.unit}` : ''}` : (m.out || 'Monitoring'), rag: k?.rag || 'normal', alert: zAdv.length > 0 };
+    });
+    overlays.ai = forecast(overlays.health.rag, zAdv);
+    return { ...z, assets: ASSETS.forZone(pid, z.id), overlays, ai, advisories: zAdv.map((a) => ({ id: a.id, title: a.short || a.title, severity: a.severity, impactLakh: a.impactLakh || 0 })) };
   });
-  return { plant: pid, plantName: byId[pid].name, type: byId[pid].type, overlays: OVERLAYS, zones, note: ESTIMATED };
+  const int = byId[pid].type === 'integrated';
+  const ids = new Set(zones.map((z) => z.id));
+  // A belt turns amber/red only where an open AI advisory sits on the zone it feeds — the flow shows where the material story is at risk.
+  const advRag = Object.fromEntries(zones.map((z) => [z.id, z.advisories.length ? (z.advisories.some((a) => a.severity === 'critical') ? 'critical' : 'warning') : 'normal']));
+  const flow = (int ? AIT.FLOW_INT : AIT.FLOW_GU).filter(([a, b]) => ids.has(a) && ids.has(b))
+    .map(([from, to, material]) => ({ from, to, material, state: advRag[to] }));
+  const stages = (int ? AIT.STAGES_INT : AIT.STAGES_GU).filter((s) => ids.has(s.zone));
+  const models = zones.reduce((n, z) => n + z.ai.length, 0);
+  const types = zones.flatMap((z) => z.ai.map((m) => m.type)).reduce((a, t) => ({ ...a, [t]: (a[t] || 0) + 1 }), {});
+  const impact = adv.reduce((a, x) => a + (x.impactLakh || 0), 0);
+  const p = byId[pid];
+  const story = int
+    ? `Integrated plant · ${p.kilns.length} kiln${p.kilns.length > 1 ? 's' : ''} (${p.kilns.reduce((a, k) => a + k.tpd, 0).toLocaleString('en-IN')} TPD clinker) · ${p.cementMtpa} MTPA cement · ${p.grades.join(', ')}`
+    : `Grinding unit · ${p.cementMtpa} MTPA · clinker from Sagar's integrated plants + slag / fly ash → ${p.grades.join(', ')}`;
+  return {
+    plant: pid, plantName: p.name, type: p.type, story, overlays: OVERLAYS, zones, flow, stages,
+    aiSummary: { models, types, open: adv.length, critical: adv.filter((a) => a.severity === 'critical' || a.severity === 'high').length, impactLakhMonth: Math.round(impact * 10) / 10 },
+    note: ESTIMATED,
+  };
 }
 
 /** Command-centre domain tiles: one headline per domain with its worst band. */

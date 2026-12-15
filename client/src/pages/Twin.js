@@ -2,9 +2,9 @@
 // loaded, orbit with mouse or touch) or a 2D plan, coloured by an overlay:
 // health, process, quality, energy, utilities or security. Selecting a zone
 // shows its live KPIs and open advisories and links to the page that owns it.
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Box, Download, Map as MapIcon } from 'lucide-react';
+import { ArrowRight, Box, ChevronLeft, ChevronRight, Download, Factory, Map as MapIcon, Pause, Play, Route, Sparkles, X } from 'lucide-react';
 import { usePoll } from '../lib/live';
 import { useStudio } from '../lib/studio';
 import { useTokens } from '../lib/tokens';
@@ -34,11 +34,27 @@ export default function Twin() {
   const { data, error, reload } = usePoll('/twin', { plant });
   const motion = useMemo(() => !reduceMotion(), []);
   const sel = data?.zones.find((z) => z.id === zone);
+  // Guided process walk: steps through the plant in material order.
+  const [walk, setWalk] = useState(null); // { i, playing }
+  const stages = data?.stages || [];
+  const goStep = (i) => { const st = stages[i]; if (!st) return; setWalk((w) => ({ i, playing: w ? w.playing : true })); setZone(st.zone); };
+  useEffect(() => { setWalk(null); }, [plant]);
+  useEffect(() => {
+    if (!walk?.playing || !stages.length) return undefined;
+    const t = setTimeout(() => { if (walk.i + 1 < stages.length) goStep(walk.i + 1); else setWalk({ ...walk, playing: false }); }, 8000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walk, stages.length]);
+  const startWalk = () => { setOverlay('ai'); setWalk({ i: 0, playing: true }); if (stages[0]) setZone(stages[0].zone); };
+  const stopWalk = () => { setWalk(null); setZone(null); };
+  const stage = walk ? stages[walk.i] : null;
+  const TYPE_TONE = { Predict: 'ai', Optimise: 'success', Detect: 'warning', Vision: 'info', GenAI: 'ai' };
   const counts = data ? data.zones.reduce((a, z) => { const r = z.overlays?.[overlay]?.rag; if (r) a[r] = (a[r] || 0) + 1; return a; }, {}) : {};
   const download = () => studio.open({
     title: 'Digital twin', subtitle: `${data.plantName} · zone status by overlay`, filters: [{ k: 'Plant', v: data.plantName }, { k: 'Overlay', v: overlay }],
     sections: [
       tableSection('zones', 'Zones', ['Zone', ...data.overlays.map((o) => o.label), 'Open advisories'], data.zones.map((z) => [z.name, ...data.overlays.map((o) => z.overlays[o.key]?.rag || '—'), z.advisories.length])),
+      tableSection('ai', 'AI models by zone', ['Zone', 'Model', 'Type', 'Live output'], data.zones.flatMap((z) => (z.ai || []).map((m) => [z.name, m.name, m.type, m.output]))),
       textSection('note', 'About this model', `${data.note} The 3D view is procedural (simple shapes laid out from the site model), not a CAD or laser-scan model.`),
     ],
   });
@@ -47,6 +63,13 @@ export default function Twin() {
       <PageHeader title="Digital twin" subtitle="The plant as one live model — every zone coloured by its live KPIs, with open advisories pinned where they happen"
         actions={data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>} />
       <PageAdvisoryStrip pageId="twin" match={(a) => a.plant === plant} />
+      {data?.story && (
+        <div className="twin-story">
+          <Factory size={15} /><span><b>{data.plantName}</b> · {data.story}</span>
+          {data.aiSummary && <span className="twin-story-ai"><Sparkles size={13} /> {data.aiSummary.models} AI models live{data.aiSummary.impactLakhMonth ? ` · ₹${data.aiSummary.impactLakhMonth} lakh/month at stake in open advisories` : ''}</span>}
+          {!walk && <button type="button" className="app-primary-btn btn-sm" onClick={startWalk}><Route size={13} /> Walk the process</button>}
+        </div>
+      )}
       <PlantBar plant={plant} setPlant={(v) => { setZone(null); setPlant(v); }}>
         <label className="fb-field fb-wide"><span className="app-label">Overlay</span>
           <Segmented label="Overlay" options={(data?.overlays || [{ key: 'health', label: 'Health' }]).map((o) => ({ value: o.key, label: o.label }))} value={overlay} onChange={setOverlay} /></label>
@@ -60,9 +83,9 @@ export default function Twin() {
               <div className="twin-wrap">
                 {view === '3d' ? (
                   <Suspense fallback={<div className="app-skeleton" style={{ height: '100%' }} />}>
-                    <Twin3D zones={data.zones} overlay={overlay} selected={zone} onSelect={setZone} tokens={t} motion={motion} />
+                    <Twin3D zones={data.zones} flow={data.flow} overlay={overlay} selected={zone} onSelect={setZone} tokens={t} motion={motion} />
                   </Suspense>
-                ) : <TwinPlan zones={data.zones} overlay={overlay} selected={zone} onSelect={setZone} />}
+                ) : <TwinPlan zones={data.zones} flow={data.flow} overlay={overlay} selected={zone} onSelect={setZone} />}
                 <div className="twin-float tl twin-legend">
                   <span className="lg-row"><b>{data.plantName}</b>&nbsp;· {data.overlays.find((o) => o.key === overlay)?.label}</span>
                   <span className="lg-row"><i style={{ background: t['app-success'] }} /> Normal · {counts.normal || 0}</span>
@@ -70,7 +93,23 @@ export default function Twin() {
                   <span className="lg-row"><i style={{ background: t['app-danger'] }} /> Critical · {counts.critical || 0}</span>
                   <span className="lg-row"><i style={{ background: t['app-text-faint'] }} /> No data for this overlay</span>
                   <span className="lg-row"><i style={{ background: t['app-advisory'], borderRadius: 999 }} /> Open advisory</span>
+                  <span className="lg-row"><i style={{ background: t['app-violet'], transform: 'rotate(45deg) scale(.8)' }} /> AI model running</span>
+                  <span className="lg-row"><i style={{ background: t['app-teal'], height: 4 }} /> Material flow</span>
                 </div>
+                {stage && (
+                  <div className="twin-float bc twin-walk" role="region" aria-label="Process walkthrough">
+                    <div className="tw-head"><span className="tw-step">Step {walk.i + 1} of {stages.length}</span><b>{stage.title}</b>
+                      <button type="button" className="icon-btn" aria-label="Exit walkthrough" onClick={stopWalk}><X size={14} /></button></div>
+                    <p>{stage.text}</p>
+                    {sel?.ai?.length > 0 && <p className="tw-ai"><Sparkles size={12} /> <b>AI here:</b> {sel.ai.map((m) => m.name).join(' · ')}</p>}
+                    <div className="tw-ctl">
+                      <button type="button" className="app-ghost-btn btn-sm" disabled={walk.i === 0} onClick={() => goStep(walk.i - 1)}><ChevronLeft size={13} /> Back</button>
+                      <button type="button" className="app-ghost-btn btn-sm" onClick={() => setWalk({ ...walk, playing: !walk.playing })}>{walk.playing ? <><Pause size={13} /> Pause</> : <><Play size={13} /> Play</>}</button>
+                      <button type="button" className="app-primary-btn btn-sm" disabled={walk.i + 1 >= stages.length} onClick={() => goStep(walk.i + 1)}>Next <ChevronRight size={13} /></button>
+                    </div>
+                    <div className="tw-bar"><i style={{ width: `${((walk.i + 1) / stages.length) * 100}%` }} /></div>
+                  </div>
+                )}
                 <div className="twin-float tr"><StatusChip tone="neutral">{view === '3d' ? <><Box size={11} /> Drag to orbit · scroll to zoom</> : <><MapIcon size={11} /> Plan view</>}</StatusChip></div>
               </div>
             </section>
@@ -78,7 +117,20 @@ export default function Twin() {
               {sel ? (
                 <Panel eyebrow="Selected zone" title={sel.name} actions={<button type="button" className="app-ghost-btn btn-sm" onClick={() => setZone(null)}>Clear</button>}>
                   <div className="section-gap">
-                    {data.overlays.filter((o) => o.key !== 'health' && sel.overlays[o.key]).map((o) => (
+                    {(sel.ai?.length > 0 || sel.assets?.length > 0) && (
+                      <div className="twin-ai">
+                        <div className="adv-why"><Sparkles size={12} /> AI at work here</div>
+                        {(sel.ai || []).map((m) => (
+                          <div key={m.name} className="twin-ai-row">
+                            <div className="row"><StatusChip tone={TYPE_TONE[m.type] || 'ai'}>{m.type}</StatusChip><b className="small">{m.name}</b></div>
+                            <div className={`small rag-text-${m.rag}`}>{m.output}</div>
+                            <div className="small faint">{m.what}</div>
+                          </div>
+                        ))}
+                            {sel.overlays.ai && <div className="twin-ai-fc"><span className="adv-why">AI forecast · next 2 h</span><span className={`small rag-text-${sel.overlays.ai.rag}`}>{sel.overlays.ai.kpis[0].value}</span>{sel.overlays.ai.kpis[1] && <span className="small faint">{sel.overlays.ai.kpis[1].label} {sel.overlays.ai.kpis[1].value}</span>}</div>}
+                      </div>
+                    )}
+                    {data.overlays.filter((o) => o.key !== 'health' && o.key !== 'ai' && sel.overlays[o.key]).map((o) => (
                       <div key={o.key}>
                         <div className="adv-why">{o.label}</div>
                         {sel.overlays[o.key].kpis.map((k) => (
@@ -91,14 +143,27 @@ export default function Twin() {
                     <button type="button" className="app-primary-btn btn-md" onClick={() => navigate(`${sel.route}?plant=${plant}`)}>Open {sel.name.split(' (')[0].toLowerCase()} page <ArrowRight size={13} /></button>
                   </div>
                 </Panel>
-              ) : null}
+              ) : data.aiSummary && (
+                <Panel eyebrow="S!aP intelligence layer" title={`AI across ${data.plantName}`}>
+                  <div className="section-gap">
+                    <div className="twin-ai-stats">
+                      <div><b>{data.aiSummary.models}</b><span>models live</span></div>
+                      <div><b>{data.aiSummary.open}</b><span>open advisories</span></div>
+                      <div><b>₹{data.aiSummary.impactLakhMonth}L</b><span>at stake / month</span></div>
+                    </div>
+                    <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>{Object.entries(data.aiSummary.types).map(([k, n]) => <StatusChip key={k} tone={TYPE_TONE[k] || 'ai'}>{n} {k}</StatusChip>)}</div>
+                    <p className="small faint" style={{ margin: 0 }}>Violet chips on the model mark where each model runs. Switch the overlay to <b>AI forecast</b> to see where the plant is heading in the next two hours, or walk the process step by step.</p>
+                    <button type="button" className="app-primary-btn btn-md" onClick={startWalk}><Route size={13} /> Walk the process</button>
+                  </div>
+                </Panel>
+              )}
               <Panel eyebrow={`${data.zones.length} zones · keyboard friendly`} title="Zones">
                 <ul className="zone-list">
                   {data.zones.map((z) => {
                     const r = z.overlays?.[overlay]?.rag;
                     return (
                       <li key={z.id}><button type="button" className={`zone-btn ${zone === z.id ? 'is-on' : ''}`} onClick={() => setZone(z.id === zone ? null : z.id)} aria-pressed={zone === z.id}>
-                        <span className={`kpi-rag-dot rag-${r || 'none'}`} /><span className="grow">{z.name}</span>{z.advisories.length > 0 && <StatusChip tone="ai">{z.advisories.length}</StatusChip>}
+                        <span className={`kpi-rag-dot rag-${r || 'none'}`} /><span className="grow">{z.name}</span>{z.ai?.length > 0 && <Sparkles size={11} className="twin-ai-ico" aria-label={`${z.ai.length} AI models`} />}{z.advisories.length > 0 && <StatusChip tone="ai">{z.advisories.length}</StatusChip>}
                       </button></li>
                     );
                   })}

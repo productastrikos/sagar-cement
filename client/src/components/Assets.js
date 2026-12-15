@@ -44,8 +44,8 @@ export function AssetTable({ assets, onRow }) {
 export function AssetAI({ assets }) {
   if (!assets?.length) return null;
   return (
-    <div>
-      <div className="adv-why"><Activity size={11} aria-hidden="true" /> AI at work here · predictive maintenance</div>
+    <div className="twin-ai-row">
+      <div className="adv-why"><Activity size={11} aria-hidden="true" /> Predictive maintenance</div>
       <ul className="stack" style={{ gap: 8, listStyle: 'none', padding: 0, margin: 0 }}>
         {assets.map((a) => (
           <li key={a.id} className="adv-proof">
