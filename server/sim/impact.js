@@ -4,6 +4,9 @@
 // its problem clears, so its impact is kept in ADV.ledger). Every ₹ figure is
 // the advisory's own monthly estimate — nothing new is invented here.
 //
+// Predictive-maintenance advisories (PM) quote a one-off avoided breakdown cost, not a monthly figure, so
+// they are kept out of the monthly totals and ₹ per tonne and reported separately as 'one-off'.
+//
 // An open advisory with some actions applied is split pro-rata (applied ÷ total
 // actions), the same rule the simulation uses to scale a problem down; a
 // cleared advisory counts as fully approved.
@@ -19,7 +22,7 @@ const DOMAIN_GROUPS = [
   ['quality', 'Quality'], ['energy', 'Energy'], ['process', 'Process'], ['utilities', 'Utilities & site'], ['data', 'Data'],
 ];
 const GROUP_OF = { quality: 'quality', energy: 'energy', process: 'process', data: 'data', utilities: 'utilities', facility: 'utilities', safety: 'utilities', yard: 'utilities', security: 'utilities' };
-const NOTE = `Every ₹ figure is a simulated, estimated impact from the advisory engine, before verification — monthly for most advisories; a predictive-maintenance advisory (PM) carries a one-off avoided breakdown cost instead. ${ESTIMATED}`;
+const NOTE = `Every ₹ figure is a simulated, estimated impact from the advisory engine, before verification. Monthly totals and ₹ per tonne exclude predictive-maintenance advisories, which carry a one-off avoided breakdown cost and are shown separately. ${ESTIMATED}`;
 
 /** One row per non-dismissed advisory: live ones from ADV.list(), plus cleared ones kept in the ledger. */
 function entries() {
@@ -27,7 +30,7 @@ function entries() {
   const seen = new Set(live.map((a) => a.id));
   const row = (a, frac, appliedAt) => ({
     id: a.id, key: a.key, title: a.title, short: a.short, domain: a.domain, group: GROUP_OF[a.domain] || 'utilities', plant: a.plant, plantName: a.plantName,
-    engine: a.engine, impactLakh: a.impactLakh || 0, frac, approvedLakh: (a.impactLakh || 0) * frac, openLakh: (a.impactLakh || 0) * (1 - frac), appliedAt, route: a.route,
+    engine: a.engine, once: !!(a.impactOnce || a.key === 'PM'), impactLakh: a.impactLakh || 0, frac, approvedLakh: (a.impactLakh || 0) * frac, openLakh: (a.impactLakh || 0) * (1 - frac), appliedAt, route: a.route,
   });
   const out = live.filter((a) => a.status !== 'dismissed').map((a) => {
     const done = a.actions.filter((x) => x.applied).length;
@@ -45,7 +48,9 @@ const cementT = (pid) => Math.max(1, byKpi['o.output'].live(pid) * DAYS);
 const perT = (lakh, t) => round((lakh * 1e5) / t, 1);
 
 function ledger() {
-  const rows = entries();
+  const all = entries();
+  const rows = all.filter((r) => !r.once);
+  const once = all.filter((r) => r.once);
   const plants = PLANTS.map((p) => {
     const r = rows.filter((x) => x.plant === p.id);
     const t = cementT(p.id);
@@ -58,11 +63,12 @@ function ledger() {
   fleet.perTApproved = perT(fleet.approvedLakh, tFleet);
   const engines = [...new Set(rows.map((r) => r.engine))].map((e) => ({ engine: e, ...roll(rows.filter((r) => r.engine === e)) })).sort((a, b) => b.totalLakh - a.totalLakh);
   const domains = DOMAIN_GROUPS.map(([key, label]) => ({ key, label, ...roll(rows.filter((r) => r.group === key)) }));
-  const applied = rows.filter((r) => r.appliedAt).sort((a, b) => b.appliedAt - a.appliedAt).map((r) => ({
+  const oneOff = { ...roll(once), items: once.map((r) => ({ id: r.id, title: r.short || r.title, plantName: r.plantName, impactLakh: round(r.impactLakh, 1), approvedLakh: round(r.approvedLakh, 1), status: r.frac >= 1 ? 'approved' : r.frac > 0 ? 'partly approved' : 'open' })) };
+  const applied = all.filter((r) => r.appliedAt).sort((a, b) => b.appliedAt - a.appliedAt).map((r) => ({
     id: r.id, key: r.key, title: r.short || r.title, plant: r.plant, plantName: r.plantName, domain: r.group, engine: r.engine, impactLakh: round(r.impactLakh, 1),
-    approvedLakh: round(r.approvedLakh, 1), appliedAt: new Date(r.appliedAt).toISOString(), complete: r.frac >= 1, route: r.route, proof: ADV.proofOf(r.id),
+    approvedLakh: round(r.approvedLakh, 1), appliedAt: new Date(r.appliedAt).toISOString(), complete: r.frac >= 1, route: r.route, oneOff: r.once, proof: ADV.proofOf(r.id),
   }));
-  return { estimated: NOTE, basis: 'Monthly estimate per advisory · ₹ per tonne uses live cement output (TPD × 30 days)', fleet, plants, engines, domains, applied };
+  return { estimated: NOTE, basis: 'Monthly estimate per advisory · ₹ per tonne uses live cement output (TPD × 30 days)', fleet, plants, engines, domains, oneOff, applied };
 }
 
 module.exports = { ledger, entries };

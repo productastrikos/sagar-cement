@@ -8,7 +8,7 @@ import { useStudio } from '../lib/studio';
 import { fmtAgo, num } from '../lib/format';
 import { barSection, kpisSection, tableSection, textSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
-import { PageHeader, Panel, PageState, Stat, StatusChip } from '../components/ui';
+import { Callout, PageHeader, Panel, PageState, Stat, StatusChip } from '../components/ui';
 import { SimNote, Table } from '../components/factory';
 
 const lakh = (v) => num(v, 1);
@@ -67,7 +67,8 @@ export default function Impact() {
       barSection('domains', 'Found by domain (₹ lakh a month, estimated)', data.domains.map((d) => ({ key: d.key, label: d.label, value: d.totalLakh })), 1),
       tableSection('engines', 'By model / engine (₹ lakh a month, estimated)', ['Engine', { h: 'Advisories', num: true }, { h: 'Open', num: true }, { h: 'Approved', num: true }],
         data.engines.map((e) => [e.engine, e.n, lakh(e.openLakh), lakh(e.approvedLakh)])),
-      tableSection('applied', 'Approved actions', ['Advisory', 'Plant', 'Domain', 'Engine', { h: '₹ lakh/mo (est.)', num: true }, 'Applied'], data.applied.map((a) => [a.title, a.plantName, a.domain, a.engine, lakh(a.approvedLakh), fmtAgo(a.appliedAt)])),
+      tableSection('applied', 'Approved actions', ['Advisory', 'Plant', 'Domain', 'Engine', { h: '₹ lakh (est.)', num: true }, 'Applied'], data.applied.map((a) => [a.title, a.plantName, a.domain, a.engine, `${lakh(a.approvedLakh)}${a.oneOff ? ' one-off' : '/mo'}`, fmtAgo(a.appliedAt)])),
+      textSection('oneoff', 'Predictive maintenance (one-off)', `Avoided breakdown cost, simulated / estimated: ₹${lakh(data.oneOff.openLakh)} lakh open, ₹${lakh(data.oneOff.approvedLakh)} lakh approved. Not included in the monthly totals above.`),
       textSection('note', 'About these figures', data.estimated),
     ],
   });
@@ -85,6 +86,11 @@ export default function Impact() {
             <Stat label="Still open" value={`₹${lakh(data.fleet.openLakh)} lakh`} tone="warning" sub="per month · simulated / estimated" />
             <Stat label="Found per tonne of cement" value={`₹${data.fleet.perTFound}`} sub={`₹${data.fleet.perTApproved}/t approved · ${num(data.fleet.cementTpd)} TPD output`} />
           </div>
+          {data.oneOff.n > 0 && (
+            <Callout tone="advisory" title="Predictive maintenance · one-off avoided breakdown cost">
+              ₹{lakh(data.oneOff.openLakh)} lakh open · ₹{lakh(data.oneOff.approvedLakh)} lakh approved (simulated / estimated). {data.oneOff.items.map((i) => `${i.title} at ${i.plantName}`).join('; ')}. Kept out of the monthly totals and ₹ per tonne.
+            </Callout>
+          )}
           <Panel flush title="By plant and fleet" eyebrow="₹ lakh a month, estimated · ₹ per tonne uses live cement output">
             <Table rowKey="plant" onRow={(r) => r.plant !== 'FLEET' && navigate(`/advisory?plant=${r.plant}`)}
               cols={[
@@ -113,7 +119,7 @@ export default function Impact() {
                   { h: 'Advisory', render: (r) => r.title },
                   { h: 'Plant', render: (r) => r.plantName },
                   { h: 'Engine', render: (r) => r.engine },
-                  { h: 'Impact ₹ lakh/mo (est.)', num: true, render: (r) => lakh(r.approvedLakh) },
+                  { h: 'Impact ₹ lakh (est.)', num: true, render: (r) => (r.oneOff ? `${lakh(r.approvedLakh)} one-off` : `${lakh(r.approvedLakh)}/mo`) },
                   { h: 'Before → Now', render: (r) => (r.proof ? <>{r.proof.before.display} → {r.proof.now.display}{r.proof.unit ? ` ${r.proof.unit}` : ''} <StatusChip tone={PROOF_TONE[r.proof.status]}>{PROOF_WORD[r.proof.status]}</StatusChip></> : '—') },
                   { h: 'Applied', render: (r) => <>{fmtAgo(r.appliedAt)} <StatusChip tone={r.complete ? 'success' : 'info'}>{r.complete ? 'All actions' : 'Partly'}</StatusChip></> },
                 ]}

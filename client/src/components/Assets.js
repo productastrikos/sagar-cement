@@ -4,7 +4,6 @@
 import React from 'react';
 import { Activity } from 'lucide-react';
 import { StatusChip } from './ui';
-import { Table } from './factory';
 
 export const daysText = (a) => (a.beyondYear ? 'over a year' : `${a.daysToFailure} days (${a.daysLow}–${a.daysHigh})`);
 
@@ -20,19 +19,24 @@ export function Spark({ values, label }) {
   );
 }
 
-/** Top assets by risk for a plant. */
+/** Top assets by risk for a plant, as a compact list that fits a narrow panel. */
 export function AssetTable({ assets, onRow }) {
   if (!assets?.length) return <div className="alarm-empty">No monitored assets for this plant.</div>;
   return (
-    <Table rowKey="id" onRow={onRow}
-      cols={[
-        { h: 'Asset', render: (a) => <>{a.name}{a.plannedStop && <> <StatusChip tone="success">Stop booked</StatusChip></>}</> },
-        { h: 'Health', num: true, render: (a) => a.health },
-        { h: 'Vibration', num: true, render: (a) => `${a.vibMmS} mm/s` },
-        { h: 'Days to likely failure', render: (a) => daysText(a) },
-        { h: 'Risk', render: (a) => <StatusChip tone={a.riskTone}>{a.risk}</StatusChip> },
-      ]}
-      rows={assets} />
+    <ul className="asset-list">
+      {assets.map((a) => (
+        <li key={a.id}>
+          <button type="button" className="asset-row" onClick={onRow ? () => onRow(a) : undefined} aria-label={`${a.name}, ${a.risk} risk, likely failure in ${daysText(a)}. Open in the digital twin`}>
+            <span className="grow">
+              <span className="asset-name">{a.name}{a.plannedStop && <> <StatusChip tone="success">Stop booked</StatusChip></>}</span>
+              <span className="faint small">Health {a.health} · {a.vibMmS} mm/s · bearing {a.bearingC} °C</span>
+            </span>
+            <span className="asset-days"><b>{daysText(a)}</b><span className="faint small">to likely failure</span></span>
+            <StatusChip tone={a.riskTone}>{a.risk}</StatusChip>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

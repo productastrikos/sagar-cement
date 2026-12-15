@@ -42,7 +42,7 @@ let builtAt = 0;
 
 // One primary KPI per advisory key: the signal the advisory is about. Before → Now proof reads it.
 const PRIMARY_KPI = {
-  S1: 'q.fcaoInSpec', S2: 'q.hFactor', S3: 'e.shc', S4: 'p.coolerEff', S5: 'q.gypsumDehyd', S6: 'q.p28Risk', S7: 'd.completeness', E1: 'pw.md',
+  S1: 'q.lsfSigma', S2: 'q.hFactor', S3: 'e.shc', S4: 'p.coolerEff', S5: 'q.gypsumDehyd', S6: 'q.p28Risk', S7: 'd.completeness', E1: 'pw.md',
   F1: 'b.labTemp', F2: 'b.mccTemp', F3: 'u.airP', F4: 'u.ctApproach', F5: 'u.dgReady', F6: 'y.queue', F7: 'x.camOnline', F8: 's.hydrantP',
   PM: 'm.assetHealth', PF: 'pw.pf', TOD: 'e.powerCost', GIVE: 'q.giveaway', PR: 'ds.solarPr', WAN: 'd.completeness', DLQ: 'd.completeness',
 };
