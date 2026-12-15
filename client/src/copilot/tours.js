@@ -125,6 +125,26 @@ export const TOURS = {
         say: 'Every recommendation names its engine, shows its evidence and waits for a person. Apply it, and it is logged to the audit trail.' },
     ],
   },
+  twin: {
+    title: 'Digital twin & asset health', blurb: 'The plant as one live model, and which machine fails next',
+    steps: [
+      { path: '/twin', target: '.twin-wrap', title: 'The plant as one live model', optional: true,
+        say: 'The digital twin lays the whole plant out as one live model. Every zone is coloured by its live KPIs, and open advisories are pinned where they happen. Select a zone to see what the AI is watching there, including how many days a machine has left.',
+        value: 'One picture of the plant instead of a dozen screens.' },
+      { path: '/command', target: panel('Maintenance & EHS'), title: 'Asset health: which machine fails next', optional: true,
+        say: 'Under maintenance, the asset health panel ranks the riskiest machines — kiln drive, gearboxes, fans, compressors — by vibration, bearing temperature and health score, with an estimated number of days to likely failure and its range. The asset index agrees with the Asset health KPI. All of it is simulated for the demo, and the breakdown costs are estimates.' },
+    ],
+  },
+  impact: {
+    title: 'AI impact', blurb: 'What the AI found, and what people approved',
+    steps: [
+      { path: '/impact', target: panel('By plant and fleet'), title: 'The AI impact ledger', optional: true,
+        say: 'This ledger adds up what the advisory engine has found and what people have approved, plant by plant, with rupees per tonne of cement. Every rupee figure is simulated and estimated, before verification, and each applied action shows its before-and-now proof.',
+        value: 'A defensible answer to how much has the AI saved.' },
+      { target: panel('By model / engine'), title: 'Which model found it', optional: true,
+        say: 'The same impact is split by model and by domain, so you can see whether quality, energy, process or utilities is paying back.' },
+    ],
+  },
   platform: {
     title: 'Platform & architecture', blurb: 'Requirement coverage',
     steps: [
@@ -134,7 +154,7 @@ export const TOURS = {
   },
 };
 
-export const TOUR_ORDER = ['overview', 'connectivity', 'lab', 'field', 'genealogy', 'quality', 'prediction', 'energy', 'power', 'dispatch', 'efficiency', 'advisory', 'platform'];
+export const TOUR_ORDER = ['overview', 'connectivity', 'lab', 'field', 'genealogy', 'quality', 'prediction', 'energy', 'power', 'dispatch', 'efficiency', 'advisory', 'twin', 'impact', 'platform'];
 
 export const FULL_TOUR = buildFullTour({
   tours: TOURS,
@@ -144,7 +164,7 @@ export const FULL_TOUR = buildFullTour({
   outro: { path: '/', title: 'Summary', target: 'h1', say: 'That is ClinkerIQ: stable lab and plant data, clinker-to-cement quality on true residence time, strength forecast on grinding day, and power cost optimised against four state tariffs. Ask me anything about the plants.' },
 });
 
-const KEY_FOR = { '/': 'overview', '/connectivity': 'connectivity', '/lab': 'lab', '/field': 'field', '/genealogy': 'genealogy', '/quality': 'quality', '/prediction': 'prediction', '/energy': 'energy', '/power': 'power', '/dispatch': 'dispatch', '/efficiency': 'efficiency', '/advisory': 'advisory', '/platform': 'platform' };
+const KEY_FOR = { '/': 'overview', '/connectivity': 'connectivity', '/lab': 'lab', '/field': 'field', '/genealogy': 'genealogy', '/quality': 'quality', '/prediction': 'prediction', '/energy': 'energy', '/power': 'power', '/dispatch': 'dispatch', '/efficiency': 'efficiency', '/advisory': 'advisory', '/twin': 'twin', '/command': 'twin', '/impact': 'impact', '/platform': 'platform' };
 export function tourKeyForPath(pathname = '/') {
   return KEY_FOR[`/${pathname.split('/')[1] || ''}`] || 'overview';
 }
@@ -163,6 +183,8 @@ const PROMPTS = {
   dispatch: 'Show me the ToD dispatch savings.',
   efficiency: 'Show me process efficiency.',
   advisory: 'Show me the AI advisory.',
+  twin: 'Show me the digital twin and asset health.',
+  impact: 'Show me the AI impact.',
   platform: 'Show me the platform and requirement coverage.',
 };
 

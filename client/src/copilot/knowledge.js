@@ -9,6 +9,9 @@ export const KNOWLEDGE = {
   pages: [
     P('/', 'the Fleet overview', 'Overview', 'overview', ['overview', 'dashboard', 'home', 'fleet', 'map', 'main screen'], 'Six plants on one map with the AI advisory on top.'),
     P('/advisory', 'the AI advisory', 'Advisory', 'advisory', ['advisory', 'advisories', 'recommendations', 'ai advisory', 'actions'], 'Every recommendation, ranked, with its evidence.'),
+    P('/impact', 'AI impact', 'Impact', 'impact', ['impact', 'ai impact', 'how much has ai saved', 'saved', 'savings found', 'rupees per tonne', 'ledger', 'approved savings'], 'What the AI found and what people approved, with rupees per tonne of cement (simulated, estimated).'),
+    P('/twin', 'the Digital twin', 'Twin', 'twin', ['twin', 'digital twin', '3d', 'plant model', 'zones'], 'The plant as one live model, coloured by KPI, with what the AI watches in each zone.'),
+    P('/command', 'the asset health panel on the Plant command centre', 'Asset health', 'twin', ['asset health', 'predictive maintenance', 'maintenance', 'days to failure', 'vibration', 'bearing', 'which machine', 'breakdown', 'command centre'], 'Riskiest machines ranked by health, vibration and estimated days to likely failure.'),
     P('/connectivity', 'Connectivity and data health', 'Connectivity', 'connectivity', ['connectivity', 'data health', 'connectors', 'gateways', 'edge', 'dead letter', 'quarantine', 'pipeline'], 'How lab and plant data reach S!aP without being lost.'),
     P('/lab', 'Lab integration', 'Lab', 'lab', ['lab', 'laboratory', 'instruments', 'xrf', 'xrd', 'samples', 'calorimeter', 'microscope'], 'All seven lab instrument classes, connected.'),
     P('/field', 'Field and vision', 'Field', 'field', ['field', 'vision', 'cameras', 'camera', 'sensors', 'tags', 'kiln shell', 'dcs'], 'Field tags and edge-AI camera features.'),
@@ -75,6 +78,8 @@ export const KNOWLEDGE = {
     ['dispatch', ['dispatch', 'tod', 'tariffs']],
     ['efficiency', ['efficiency', 'heat balance']],
     ['advisory', ['advisory', 'recommendations']],
+    ['twin', ['twin', 'digital twin', 'asset health', 'predictive maintenance', 'days to failure']],
+    ['impact', ['impact', 'ai impact', 'how much has ai saved', 'savings ledger']],
     ['platform', ['platform', 'architecture', 'requirements']],
   ],
 
@@ -84,6 +89,8 @@ export const KNOWLEDGE = {
     lab: ['Which lab instruments are connected?', 'Why is the XRF drifting at Mattampally?'],
     quality: ['Why does the join matter?', 'What is free lime?', 'What drives 28-day strength?'],
     prediction: ['Which batches are at risk?', 'How accurate is the forecaster?'],
+    twin: ['Which machine is closest to failure?', 'What is asset health?'],
+    impact: ['How much has AI saved?', 'Which plant has the most impact?'],
     power: ['What is the MD exposure at Dachepalli?', 'What is kVAh billing?'],
     dispatch: ['How much can we save at Dachepalli?', 'Compare the four state tariffs'],
     energy: ['How far are we from the FY27 targets?', 'Which plant has the worst SEC?'],

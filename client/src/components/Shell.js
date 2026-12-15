@@ -17,35 +17,33 @@ import { PLANT_EVENT } from './ui';
 import { useCopilot } from '@astrikos/sia-copilot';
 
 export const NAV = [
-  { section: 'Command centre', items: [
+  { section: 'Command', items: [
     { to: '/', label: 'Fleet overview', icon: LayoutDashboard, end: true },
     { to: '/command', label: 'Plant command centre', icon: MonitorDot },
     { to: '/twin', label: 'Digital twin', icon: Box },
+  ] },
+  { section: 'AI studio', items: [
     { to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
     { to: '/impact', label: 'AI impact', icon: IndianRupee },
   ] },
-  { section: 'Site operations', items: [
-    { to: '/utilities', label: 'Facility & utilities', icon: Building2 },
-    { to: '/yard', label: 'Yard & logistics', icon: Truck },
-    { to: '/security', label: 'Security & access', icon: ShieldCheck },
-  ] },
-  { section: 'Data foundation', items: [
-    { to: '/connectivity', label: 'Connectivity & data health', icon: Cable, count: 'dlq' },
+  { section: 'Quality', items: [
     { to: '/lab', label: 'Lab integration', icon: FlaskConical },
-    { to: '/field', label: 'Field & vision', icon: Radar },
     { to: '/genealogy', label: 'Material genealogy', icon: GitBranch },
-  ] },
-  { section: 'Quality intelligence', items: [
     { to: '/quality', label: 'Quality workbench', icon: Dna },
     { to: '/prediction', label: 'Predict & optimise', icon: Wand2 },
   ] },
-  { section: 'Energy & power', items: [
+  { section: 'Energy & site', items: [
     { to: '/energy', label: 'Energy scorecard', icon: Zap },
     { to: '/power', label: 'Power automation', icon: Bolt },
     { to: '/dispatch', label: 'ToD & dispatch', icon: LineChart },
     { to: '/efficiency', label: 'Process efficiency', icon: Gauge },
+    { to: '/utilities', label: 'Facility & utilities', icon: Building2 },
+    { to: '/yard', label: 'Yard & logistics', icon: Truck },
+    { to: '/security', label: 'Security & access', icon: ShieldCheck },
   ] },
   { section: 'Platform', items: [
+    { to: '/connectivity', label: 'Connectivity & data health', icon: Cable, count: 'dlq' },
+    { to: '/field', label: 'Field & vision', icon: Radar },
     { to: '/workspace', label: 'My workspace', icon: LayoutGrid },
     { to: '/platform', label: 'Platform & architecture', icon: Network },
   ] },
