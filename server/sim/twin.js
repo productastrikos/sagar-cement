@@ -1,0 +1,118 @@
+// Digital twin and plant command centre. The twin layout comes from the site
+// model; each zone carries the KPIs that describe it, by overlay. A zone's
+// colour in an overlay is the worst RAG band among those KPIs, and any open
+// advisory routed to that zone marks it.
+
+const { byId } = require('../domain/plants');
+const { PLANT_SITE, ESTIMATED } = require('../domain/site');
+const { byKpi } = require('../kpi/registry');
+const I = require('../kpi/insight');
+const ADV = require('./advisory');
+const SEC = require('./security');
+const FAC = require('./facility');
+
+const OVERLAYS = [
+  { key: 'health', label: 'Health' }, { key: 'process', label: 'Process' }, { key: 'quality', label: 'Quality' },
+  { key: 'energy', label: 'Energy' }, { key: 'utilities', label: 'Utilities' }, { key: 'security', label: 'Security' },
+];
+
+// Zone → KPI ids per overlay. Ids that do not apply to a plant are dropped.
+const ZONE_KPIS = {
+  crusher: { process: ['o.util'], utilities: ['u.stackPm'] },
+  clkyard: { process: ['y.cover'] },
+  rawmill: { process: ['o.util'], quality: ['q.lsfSigma'], energy: ['e.clinkerPower'] },
+  cfsilo: { quality: ['q.lsfSigma', 'q.hFactor'] },
+  preheater: { process: ['p.falseAir'], energy: ['ef.phFan'], quality: ['q.c3s'] },
+  kiln: { process: ['p.clinker', 'p.shell', 'p.redRiver'], quality: ['q.fcaoInSpec'], energy: ['e.shc', 'e.tsr'] },
+  cooler: { process: ['p.coolerEff'], energy: ['e.whrs'] },
+  coalmill: { process: ['p.coalCo'], utilities: ['s.detHealth', 's.impairments'] },
+  clksilo: { process: ['y.cover'], quality: ['q.clinkerFactor'] },
+  cementmill: { process: ['o.output'], quality: ['q.bis28', 'q.gypsumDehyd'], energy: ['e.grindPower'], utilities: ['b.mccTemp'] },
+  cementsilo: { quality: ['q.p28Risk', 'q.offSpec'] },
+  packing: { process: ['y.dispatch'], utilities: ['u.airP'] },
+  substation: { energy: ['pw.md', 'pw.pf', 'pw.thd'], utilities: ['u.voltUnbal', 'u.dgReady'] },
+  utility: { utilities: ['u.airP', 'u.airLeak', 'u.ctApproach', 'u.cwSupply'], energy: ['u.airSpec'] },
+  energy: { energy: ['e.green', 'ds.solarPr', 'ds.cppHeatRate'] },
+  ccr: { utilities: ['b.labTemp', 'b.labRh', 'b.ccrTemp'], quality: ['l.crmDrift', 'l.tat'], process: ['d.completeness'] },
+  admin: { utilities: ['b.zonesInBand', 'b.hvacKw'] },
+  water: { utilities: ['u.reuse', 'u.stpBod', 'u.stackPm', 'u.nox'] },
+  gate: { process: ['y.queue', 'y.tat', 'y.wbUtil'], security: ['x.intrusions'] },
+  firestation: { utilities: ['s.hydrantP', 's.impairments'] },
+};
+// Twin zone → camera zone ids (security overlay).
+const ZONE_CAMS = { gate: ['GATE', 'WB'], packing: ['PKG'], coalmill: ['COAL'], kiln: ['KLN'], crusher: ['MINE'], substation: ['SUB'], clkyard: ['SLAG'], admin: ['STR'], water: ['PER'] };
+
+// Advisory → twin zones where it physically happens (first zone that exists at the plant wins its marker).
+const ADV_ZONES = {
+  S1: ['kiln', 'ccr'], S2: ['cfsilo'], S3: ['preheater'], S4: ['cooler'], S5: ['cementmill'], S6: ['cementmill', 'clkyard'], S7: ['ccr'],
+  E1: ['substation', 'cementmill'], F1: ['ccr'], F2: ['cementmill'], F3: ['utility', 'packing'], F4: ['utility'], F5: ['substation'],
+  F6: ['gate'], F7: ['gate', 'admin'], F8: ['coalmill', 'firestation'],
+  PF: ['substation'], TOD: ['cementmill'], GIVE: ['cementsilo'], PR: ['energy'], WAN: ['ccr'], DLQ: ['ccr'],
+};
+
+const RANK = { normal: 0, warning: 1, critical: 2 };
+const worst = (rags) => rags.reduce((w, r) => (RANK[r] > RANK[w] ? r : w), 'normal');
+
+function applies(id, pid) {
+  const def = byKpi[id];
+  if (!def) return false;
+  if (def.plants && !def.plants.includes(pid)) return false;
+  if (def.scope === 'integrated' && byId[pid].type !== 'integrated') return false;
+  return true;
+}
+
+function view(pid) {
+  const site = PLANT_SITE[pid];
+  const adv = ADV.list().filter((a) => a.plant === pid && a.status === 'open');
+  const sec = SEC.view(pid);
+  const cache = {};
+  const card = (id) => (cache[id] = cache[id] || I.card(id, { plant: pid }));
+  const zones = site.twin.map((z) => {
+    const map = ZONE_KPIS[z.id] || {};
+    const overlays = {};
+    for (const o of OVERLAYS.filter((x) => x.key !== 'health' && x.key !== 'security')) {
+      const ks = (map[o.key] || []).filter((id) => applies(id, pid)).map(card);
+      overlays[o.key] = ks.length ? { rag: worst(ks.map((k) => k.rag || 'normal')), kpis: ks.map((k) => ({ id: k.id, label: k.label, value: k.value, unit: k.unit, rag: k.rag })) } : null;
+    }
+    const camZones = ZONE_CAMS[z.id] || [];
+    const cams = sec.cameras.filter((c) => camZones.includes(c.zoneId));
+    const evs = sec.events.filter((e) => cams.some((c) => c.id === e.cam) && e.state === 'open');
+    const intr = map.security ? map.security.filter((id) => applies(id, pid)).map(card) : [];
+    overlays.security = cams.length || intr.length ? {
+      rag: cams.some((c) => c.state === 'offline') || intr.some((k) => k.rag !== 'normal') ? (evs.some((e) => e.ruleKey === 'intrusion') || intr.some((k) => k.rag === 'critical') ? 'critical' : 'warning') : evs.length ? 'warning' : 'normal',
+      kpis: [{ id: 'x.camOnline', label: 'Cameras online', value: `${cams.filter((c) => c.state !== 'offline').length}/${cams.length}`, unit: '', rag: cams.some((c) => c.state === 'offline') ? 'warning' : 'normal' }, { id: 'x.aiEvents', label: 'Open edge-AI events', value: String(evs.length), unit: '', rag: evs.length ? 'warning' : 'normal' }, ...intr.map((k) => ({ id: k.id, label: k.label, value: k.value, unit: k.unit, rag: k.rag }))],
+    } : null;
+    const zAdv = adv.filter((a) => (ADV_ZONES[a.key] || []).includes(z.id));
+    const all = Object.values(overlays).filter(Boolean);
+    overlays.health = { rag: worst([...all.map((o) => o.rag), ...zAdv.map((a) => (a.severity === 'critical' ? 'critical' : 'warning'))]), kpis: all.flatMap((o) => o.kpis).slice(0, 4) };
+    return { ...z, overlays, advisories: zAdv.map((a) => ({ id: a.id, title: a.short || a.title, severity: a.severity })) };
+  });
+  return { plant: pid, plantName: byId[pid].name, type: byId[pid].type, overlays: OVERLAYS, zones, note: ESTIMATED };
+}
+
+/** Command-centre domain tiles: one headline per domain with its worst band. */
+const DOMAINS = [
+  { key: 'production', label: 'Production', route: '/', kpis: ['o.output', 'o.util', 'p.clinker'] },
+  { key: 'quality', label: 'Quality', route: '/quality', kpis: ['q.bis28', 'q.fcaoInSpec', 'q.p28Risk'] },
+  { key: 'energy', label: 'Energy & power', route: '/energy', kpis: ['e.sec', 'pw.md', 'e.green'] },
+  { key: 'facility', label: 'Buildings & HVAC', route: '/utilities/hvac', kpis: ['b.zonesInBand', 'b.labTemp', 'b.mccTemp'] },
+  { key: 'utilities', label: 'Utilities', route: '/utilities', kpis: ['u.airP', 'u.ctApproach', 'u.dgReady'] },
+  { key: 'safety', label: 'Fire & safety', route: '/utilities/fire', kpis: ['s.hydrantP', 's.detHealth', 's.impairments'] },
+  { key: 'yard', label: 'Yard & logistics', route: '/yard', kpis: ['y.queue', 'y.tat', 'y.cover'] },
+  { key: 'security', label: 'Security', route: '/security', kpis: ['x.camOnline', 'x.intrusions', 'x.ppe'] },
+  { key: 'data', label: 'Data & connectivity', route: '/connectivity', kpis: ['d.completeness', 'd.freshness'] },
+];
+const ADV_DOMAIN = { quality: 'quality', process: 'production', energy: 'energy', data: 'data', facility: 'facility', utilities: 'utilities', safety: 'safety', yard: 'yard', security: 'security' };
+
+function command(pid) {
+  const adv = ADV.list().filter((a) => a.plant === pid && a.status === 'open');
+  const domains = DOMAINS.map((d) => {
+    const ks = d.kpis.filter((id) => applies(id, pid)).map((id) => I.card(id, { plant: pid }));
+    const da = adv.filter((a) => ADV_DOMAIN[a.domain] === d.key);
+    const rag = worst([...ks.map((k) => k.rag || 'normal'), ...da.map((a) => (a.severity === 'critical' ? 'critical' : a.severity === 'high' ? 'warning' : 'normal'))]);
+    return { ...d, rag, cards: ks, advisories: da.length, top: da[0] ? (da[0].short || da[0].title) : null };
+  });
+  return { domains, alarms: FAC.alarms(pid).slice(0, 8), advisories: adv.slice(0, 6) };
+}
+
+module.exports = { view, command, OVERLAYS, DOMAINS };

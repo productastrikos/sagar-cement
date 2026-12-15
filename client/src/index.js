@@ -8,7 +8,6 @@ import '@fontsource/lato/400.css';
 import '@fontsource/lato/700.css';
 import '@fontsource/lato/900.css';
 import './styles/theme.css';
-import 'leaflet/dist/leaflet.css';
 import './styles/additions.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';

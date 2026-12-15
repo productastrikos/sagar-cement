@@ -55,5 +55,51 @@ for (let i = 0; i < 4; i++) E.tick(true);
 check(CN.conn.gateways.MTP.buffer > 20, 'WAN outage: Mattampally buffer did not grow');
 check(CN.conn.gateways.MTP.lostTotal === 0, 'WAN outage: records lost');
 
+console.log('Smart factory');
+{
+  const FX = require('./factory');
+  const PR = require('./process');
+  const FAC = require('./facility');
+  const YARD = require('./yard');
+  const SEC = require('./security');
+  const TWIN = require('./twin');
+  const ADV = require('./advisory');
+  const base = { mtpTph: PR.state.JJP.cementTph };
+  for (const [k, pl] of [['F1', 'MTP'], ['F2', 'JJP'], ['F3', 'MTP'], ['F4', 'GDP'], ['F5', 'DCP'], ['F6', 'MTP'], ['F7', 'MTP'], ['F8', 'MTP']]) run(k, pl);
+  for (let i = 0; i < 20; i++) E.tick(true);
+  const adv = ADV.list();
+  const has = (id) => adv.find((a) => a.id === id);
+  check(FX.get('MTP', 'labTemp') > 23.5, `F1: XRF room ${FX.get('MTP', 'labTemp').toFixed(1)} °C not above 23.5`);
+  check(FAC.buildings('MTP').find((b) => b.id === 'LAB').ahus.some((a) => a.state === 'tripped'), 'F1: lab AHU-2 not shown tripped');
+  check(I.card('b.labTemp', { plant: 'MTP' }).rag !== 'normal', 'F1: XRF room KPI still normal');
+  check(has('ADV-F1-MTP')?.evidence[0].text.includes(String(Math.round(FX.get('MTP', 'labTemp') * 10) / 10)), 'F1: advisory FACT does not quote the live room temperature');
+  check(FX.get('JJP', 'mccTemp') > 34, `F2: MCC room ${FX.get('JJP', 'mccTemp').toFixed(1)} °C not above 34`);
+  check(PR.state.JJP.cementTph < base.mtpTph * 0.97, 'F2: Jajpur mill output not derated');
+  check(FAC.air('MTP').headerBar < 6.0, `F3: air header ${FAC.air('MTP').headerBar} bar not below 6.0`);
+  check(FAC.alarms('MTP').some((x) => x.area === 'air'), 'F3: no compressed-air alarm');
+  check(FAC.cooling('GDP').towers[0].approach > 6.5, 'F4: CT-1 approach not above 6.5 °C');
+  check(FAC.emergency('DCP').dg.some((d) => d.state === 'failed test'), 'F5: no DG shown failing its test');
+  const y = YARD.view('MTP');
+  check(y.queue > 20 && y.trucks.some((t) => t.overDetention), `F6: queue ${y.queue} without detention trucks`);
+  check(y.weighbridges.find((w) => w.id === 'WB-3').state === 'calibration', 'F6: WB-3 not shown in calibration');
+  const sv = SEC.view('MTP');
+  check(sv.camOnline < 92 && sv.cameras.filter((c) => c.zoneId === 'PER' && c.state === 'offline').length >= 3, 'F7: perimeter cameras not offline');
+  check(sv.events.some((e) => e.ruleKey === 'intrusion' && e.state === 'open'), 'F7: no open intrusion event');
+  const fz = FAC.fire('MTP').zones.find((z) => z.id === 'FZ-COAL');
+  check(fz.fault >= 3 && FAC.fire('MTP').hydrantBar < 6, 'F8: coal-mill detectors or hydrant pressure not impaired');
+  const tw = TWIN.view('MTP');
+  check(tw.zones.find((z) => z.id === 'coalmill').advisories.some((a) => a.id === 'ADV-F8-MTP'), 'F8: twin coal-mill zone has no advisory marker');
+  check(TWIN.command('MTP').domains.find((d) => d.key === 'safety').rag === 'critical', 'F8: command centre safety tile not critical');
+  // Applying both F6 actions clears the queue.
+  ADV.apply('ADV-F6-MTP', 0, { username: 'selftest' }); ADV.apply('ADV-F6-MTP', 1, { username: 'selftest' });
+  for (let i = 0; i < 60; i++) E.tick(true);
+  check(FX.get('MTP', 'queue') < 15, `F6: queue ${FX.get('MTP', 'queue')} did not recover after actions`);
+  // Every site entity stays consistent with its KPI card.
+  for (const pid of Object.keys(byId)) {
+    check(Math.abs(Number(I.card('y.queue', { plant: pid }).raw) - YARD.view(pid).queue) < 1e-9, `${pid}: yard queue card ≠ page`);
+    check(Math.abs(Number(I.card('s.hydrantP', { plant: pid }).raw) - FAC.fire(pid).hydrantBar) < 0.01, `${pid}: hydrant card ≠ page`);
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

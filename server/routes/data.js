@@ -136,7 +136,7 @@ router.get('/field', (req, res) => {
   }) : [];
   res.json({
     plant: p, plantName: plant.name, type: plant.type, lines: ps.lines.map((l) => ({ id: l.id, name: l.name, tpd: l.tpd, stages: l.stages })), line: lineId,
-    cards: plant.type === 'integrated' ? cards(['p.clinker', 'p.shell', 'p.falseAir', 'p.coolerEff', 'p.coalCo', 'p.redRiver'], { plant: p }) : cards(['o.output', 'e.grindPower', 'q.gypsumDehyd', 'd.completeness'], { plant: p }),
+    cards: plant.type === 'integrated' ? [...cards(['p.clinker'], ps.lines.length > 1 ? { plant: p, kilnLine: `Line ${ps.lines.findIndex((l) => l.id === lineId) + 1}` } : { plant: p }), ...cards(['p.shell', 'p.falseAir', 'p.coolerEff', 'p.coalCo', 'p.redRiver'], { plant: p })] : cards(['o.output', 'e.grindPower', 'q.gypsumDehyd', 'd.completeness'], { plant: p }),
     sections: Object.entries(sections).map(([name, tags]) => ({ name, tags })),
     cameras: L ? Object.values(L.cams).map((c) => ({ key: c.key, name: c.name, feature: c.feature, unit: c.unit, value: round(c.v, c.unit === 'index' ? 2 : 1), normalHi: c.normalHi, critHi: c.critHi, status: c.v > c.critHi ? 'critical' : c.v > c.normalHi ? 'warning' : 'normal' })) : [],
     shell,

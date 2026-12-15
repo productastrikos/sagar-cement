@@ -83,7 +83,7 @@ export default function Field() {
     <div className="page">
       <PageHeader title="Field & vision" subtitle="Field instruments, sensors and cameras connected with plant automation — read-only, nothing writes back"
         actions={data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>} />
-      <PageAdvisoryStrip pageId="field" match={(a) => ['S3', 'S4', 'S2'].includes(a.key) || a.domain === 'process'} />
+      <PageAdvisoryStrip pageId="field" match={(a) => a.plant === plant && (!a.line || !data?.line || a.line === data.line) && (['S1', 'S2', 'S3', 'S4'].includes(a.key) || a.domain === 'process')} />
       <FilterBar>
         <PlantSelect value={plant} onChange={(v) => { setPlant(v); }} includeAll={false} />
         {data?.lines?.length > 1 && (

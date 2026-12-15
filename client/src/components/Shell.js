@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Bell, Bolt, Cable, Clapperboard, Cpu, Dna, FlaskConical, Gauge, GitBranch, LayoutDashboard, LineChart, LogOut, Menu, Moon, Network,
+  Bell, Bolt, Box, Building2, Cable, LayoutGrid, MonitorDot, ShieldCheck, Truck, Clapperboard, Cpu, Dna, FlaskConical, Gauge, GitBranch, LayoutDashboard, LineChart, LogOut, Menu, Moon, Network,
   Radar, RefreshCw, Sparkles, Sun, UserRound, Wand2, X, Zap,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -19,7 +19,14 @@ import { useCopilot } from '@astrikos/sia-copilot';
 export const NAV = [
   { section: 'Command centre', items: [
     { to: '/', label: 'Fleet overview', icon: LayoutDashboard, end: true },
+    { to: '/command', label: 'Plant command centre', icon: MonitorDot },
+    { to: '/twin', label: 'Digital twin', icon: Box },
     { to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
+  ] },
+  { section: 'Site operations', items: [
+    { to: '/utilities', label: 'Facility & utilities', icon: Building2 },
+    { to: '/yard', label: 'Yard & logistics', icon: Truck },
+    { to: '/security', label: 'Security & access', icon: ShieldCheck },
   ] },
   { section: 'Data foundation', items: [
     { to: '/connectivity', label: 'Connectivity & data health', icon: Cable, count: 'dlq' },
@@ -38,6 +45,7 @@ export const NAV = [
     { to: '/efficiency', label: 'Process efficiency', icon: Gauge },
   ] },
   { section: 'Platform', items: [
+    { to: '/workspace', label: 'My workspace', icon: LayoutGrid },
     { to: '/platform', label: 'Platform & architecture', icon: Network },
   ] },
 ];
@@ -164,8 +172,8 @@ export default function Shell({ children }) {
         <div className="geo-crumb hide-mobile">India <span>›</span> Sagar Cements Ltd <span>›</span> <strong>{crumbPlant ? PLANT_NAME[crumbPlant] : 'All six plants'}</strong></div>
         <div className="header-spacer" />
         <div ref={advRef} style={{ position: 'relative' }}>
-          <button type="button" className={`app-advisory-btn ${advOpen ? 'is-on' : ''}`} aria-expanded={advOpen} onClick={() => setAdvOpen((v) => !v)}>
-            <Sparkles size={15} /><span>AI Advisory</span>{crit > 0 && <span className="ai-top-count">{crit}</span>}
+          <button type="button" className={`app-advisory-btn ${advOpen ? 'is-on' : ''}`} aria-expanded={advOpen} aria-label={`AI Advisory, ${crit} critical or high`} onClick={() => setAdvOpen((v) => !v)}>
+            <Sparkles size={15} /><span className="hide-phone">AI Advisory</span>{crit > 0 && <span className="ai-top-count" title={`${crit} critical or high`}>{crit}<span className="hide-phone"> urgent</span></span>}
           </button>
           {advOpen && <AdvisoryPopover onClose={() => setAdvOpen(false)} />}
         </div>

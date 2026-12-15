@@ -16,7 +16,9 @@ const { mean, sd, round, clamp, hrand } = require('../sim/util');
 /* ── Dimensions ─────────────────────────────────────────────────────────── */
 const DIMS = {
   plant: { label: 'Plant' },
-  kilnLine: { label: 'Kiln line', values: ['Line 1', 'Line 2'], shares: [0.42, 0.58] },
+  kilnLine: { label: 'Kiln line', values: ['Line 1', 'Line 2'], shares: [0.42, 0.58],
+    // Per-plant split by kiln rating, so a selected line never exceeds its own capacity.
+    sharesFor: (pid) => { const k = byId[pid]?.kilns || []; const tot = k.reduce((x, y) => x + y.tpd, 0); return k.length > 1 ? k.map((y) => y.tpd / tot) : k.length ? [1] : null; } },
   mill: { label: 'Mill', values: ['Mill 1', 'Mill 2'], shares: [0.48, 0.52] },
   grade: { label: 'Grade', values: ['OPC 53', 'OPC 43', 'PPC', 'PSC', 'CC'], shares: [0.4, 0.13, 0.32, 0.09, 0.06] },
   shift: { label: 'Shift', values: ['Shift A', 'Shift B', 'Shift C'], shares: [0.34, 0.33, 0.33] },
@@ -177,7 +179,7 @@ const KPIS = [
     icon: 'Factory', tone: 'accent', route: '/field', cta: 'Open field & vision',
     def: 'Clinker produced across kiln lines as a 24-hour rate (kiln feed ÷ 1.55 raw-meal factor).', source: 'Kiln feed weighfeeders (DCS)',
     recs: ['Check {top} kiln torque and feed stability'] },
-  { id: 'p.shell', label: 'Shell hotspot', unit: '°C', dp: 1, goodUp: false, kind: 'rate', grain: 'op', scope: 'integrated', dims: ['plant', 'kilnLine'],
+  { id: 'p.shell', label: 'Shell hotspot Δ', unit: '°C', dp: 1, goodUp: false, kind: 'rate', grain: 'op', scope: 'integrated', dims: ['plant', 'kilnLine'],
     base: 4, sd: 1.2, hsd: 1, lo: -10, th: [10, 20], live: (pid) => Math.max(...lines(pid).map((L) => L.cams.shell.v)),
     icon: 'ScanLine', tone: 'warning', route: '/field', cta: 'Open field & vision',
     def: 'Hottest kiln shell zone above its own baseline, from the infrared shell scanner. Above +20 °C points to coating loss or thin refractory.', source: 'Kiln shell scanner (edge features)',
@@ -218,7 +220,7 @@ const KPIS = [
     icon: 'Scale', tone: 'warning', route: '/prediction', cta: 'Open predict & optimise', engine: 'S!aP 28-day strength forecaster v2.0',
     def: 'Mean 28-day strength minus the release target (BIS minimum + 3 MPa) over the last 30 results. Indian plants routinely ship 5–15 MPa above BIS.', source: 'CTM results + forecaster',
     recs: ['Trial a 3% higher SCM share on {top}’s blended grades with daily 3-day checks', 'Lower OPC Blaine targets at {top} where the forecast keeps a 2 MPa margin'] },
-  { id: 'q.sigma28', label: '28-day strength σ', unit: 'MPa', dp: 2, goodUp: false, kind: 'rate', grain: 'rec', scope: 'all', dims: ['plant', 'grade', 'mill'],
+  { id: 'q.sigma28', label: '28-day strength std dev', unit: 'MPa', dp: 2, goodUp: false, kind: 'rate', grain: 'rec', scope: 'all', dims: ['plant', 'grade', 'mill'],
     base: { default: 1.45, MTP: 1.9, JJP: 1.7 }, sd: 0.06, phi: 0.9, lo: 0, th: [1.5, 2.2],
     live: (pid) => { const r = results30(pid); const byG = {}; r.forEach((b) => (byG[b.grade] = byG[b.grade] || []).push(b.s28)); const v = Object.values(byG).filter((a) => a.length > 3).map(sd); return v.length ? mean(v) : null; },
     icon: 'Sigma', tone: 'warning', route: '/quality', cta: 'Open quality workbench',
@@ -230,13 +232,13 @@ const KPIS = [
     icon: 'FlaskConical', tone: 'success', route: '/quality', cta: 'Open quality workbench', engine: 'S!aP free-lime soft sensor v1.3',
     def: 'Share of free-lime readings (1-minute soft sensor, lab-calibrated) inside the 0.5–1.5% band over the last 20 minutes, across kiln lines.', source: 'XRD / wet lab + free-lime soft sensor',
     recs: ['Check kiln feed LSF stability and burning-zone fuel at {top}', 'Verify the XRF calibration standard at {top} if free lime and LSF disagree'] },
-  { id: 'q.fcaoSigma', label: 'Free lime σ', unit: '%', dp: 2, goodUp: false, kind: 'rate', grain: 'op', scope: 'integrated', dims: ['plant', 'kilnLine', 'shift'],
+  { id: 'q.fcaoSigma', label: 'Free lime std dev', unit: '%', dp: 2, goodUp: false, kind: 'rate', grain: 'op', scope: 'integrated', dims: ['plant', 'kilnLine', 'shift'],
     base: 0.24, sd: 0.02, hsd: 0.03, lo: 0, th: [0.3, 0.45],
     live: (pid) => { const v = lines(pid).map((L) => sd(L.fs.est.slice(-20).map((p) => p.v))); return v.length ? Math.max(...v) * 1.6 : null; },
     icon: 'Sigma', tone: 'info', route: '/quality', cta: 'Open quality workbench',
     def: 'Standard deviation of clinker free lime (worst kiln line). Under 0.30% is well controlled.', source: 'XRD / lab + soft sensor',
     recs: ['Investigate homogenisation and fuel feed stability at {top}'] },
-  { id: 'q.lsfSigma', label: 'Kiln feed LSF σ', unit: '', dp: 2, goodUp: false, kind: 'rate', grain: 'op', scope: 'integrated', dims: ['plant', 'kilnLine', 'stage'],
+  { id: 'q.lsfSigma', label: 'Kiln feed LSF std dev', unit: '', dp: 2, goodUp: false, kind: 'rate', grain: 'op', scope: 'integrated', dims: ['plant', 'kilnLine', 'stage'],
     base: { default: 0.66, DCP: 0.74 }, sd: 0.04, hsd: 0.05, lo: 0, th: [0.8, 1.2], icon: 'Sigma', tone: 'info', route: '/quality', cta: 'Open quality workbench',
     def: 'Rolling 24-hour standard deviation of kiln feed LSF (target under 1.0, ideally under 0.8).', source: 'Lab XRF + cross-belt analyser',
     recs: ['Tighten the cross-belt LSF deadband on {top}’s raw-mix controller', 'Check CF silo aeration and level at {top}'] },
@@ -374,6 +376,9 @@ function advisoryRecords(f) {
   const a = advs().filter((x) => (!f.plant || x.plant === f.plant) && x.status === 'open');
   return { cols: [{ h: 'Advisory' }, { h: 'Plant' }, { h: 'Severity' }, { h: '₹ lakh/mo', num: true }], rows: a.map((x) => ({ cells: [x.short || x.title, x.plantName, x.severity, x.impactLakh || '—'], href: '/advisory' })), total: a.length };
 }
+
+// Smart-factory KPIs (facility, utilities, fire, yard, security, maintenance/EHS).
+KPIS.push(...require('./factoryKpis'));
 
 const byKpi = Object.fromEntries(KPIS.map((k) => [k.id, k]));
 

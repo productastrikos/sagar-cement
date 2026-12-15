@@ -14,6 +14,20 @@ const PR = require('./process');
 const LAB = require('./lab');
 const CN = require('./connectivity');
 const PW = require('./power');
+const FX = require('./factory');
+
+// Smart-factory scenarios: the first FACT line quotes the live signal, so the card never contradicts the page.
+const f1 = (k, dp = 1) => round(FX.get(k[0], k[1]), dp);
+const FACT_LIVE = {
+  F1: (pid) => `XRF room at ${f1([pid, 'labTemp'])} °C and ${f1([pid, 'labRh'], 0)}% RH against a 21–23 °C, 35–55% band; AHU-2 status TRIPPED (filter ΔP high) at the BMS.`,
+  F2: (pid) => `Cement-mill MCC room at ${f1([pid, 'mccTemp'])} °C against a 32 °C limit; package unit PU-2 compressor not running.`,
+  F3: (pid) => `Header pressure ${f1([pid, 'airP'], 2)} bar against a 6.5 bar set point; leak load ${f1([pid, 'airLeak'])}% of normal flow.`,
+  F4: (pid) => `CT-1 approach ${f1([pid, 'ctApproach'])} °C against a 4–5 °C design; supply water ${f1([pid, 'cwSupply'])} °C.`,
+  F5: (pid) => `DG readiness ${f1([pid, 'dgReady'], 0)}% — DG-2 auto-start test FAILED at 06:10 (cranking 18.9 V against 22 V minimum).`,
+  F6: (pid) => `${FX.get(pid, 'queue')} trucks queued at Gate 2; turnaround ${f1([pid, 'tat'], 0)} min against a 95 min norm; WB-3 out of service.`,
+  F7: (pid) => `Cameras online ${f1([pid, 'camOnline'])}%; north perimeter PoE switch SW-PER-2 unreachable since 02:14.`,
+  F8: (pid) => `Hydrant ring main at ${f1([pid, 'hydrantP'], 2)} bar against a 7 bar minimum; ${f1([pid, 'detHealth'])}% of detectors healthy.`,
+};
 const { logAudit, notify } = require('./store');
 const { round, mean } = require('./util');
 
@@ -45,6 +59,8 @@ function scenarioAdvisories() {
         { kind: 'INFERENCE', text: `${exp.text}. Exposure this billing month ≈ ₹${(exp.rs / 1e5).toFixed(1)} lakh.` },
         { kind: 'RECOMMENDATION', text: 'Ranked shedding: Cement mill 2 (largest shiftable load, silo at 78%) → raw mill feed trim → coal mill.' },
       ];
+    } else if (FACT_LIVE[s.key]) {
+      evidence = [{ kind: 'FACT', text: FACT_LIVE[s.key](s.plant) }, ...evidence.slice(1)];
     }
     out.push({
       id, key: s.key, source: 'scenario', title, short: d.short, domain: d.domain, plant: s.plant, plantName: p.name,

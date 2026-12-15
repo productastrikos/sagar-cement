@@ -9,6 +9,8 @@ import { useToast } from '../lib/toast';
 import { fmtTime } from '../lib/format';
 import { SEV_TONE, StatusChip } from './ui';
 
+const ROUTE_LABEL = { '/': 'overview', '/utilities/hvac': 'buildings & HVAC', '/utilities/air': 'compressed air', '/utilities/cooling': 'cooling water', '/utilities/power': 'power quality & DG', '/utilities/water': 'water & emissions', '/utilities/fire': 'fire & life safety', '/yard': 'yard', '/security': 'security', '/twin': 'digital twin', '/command': 'command centre' };
+
 const NOTE_ICON = { danger: XOctagon, warning: AlertTriangle, info: Info };
 export const SUPERVISOR_LINE = 'Ranked from lab, process, energy and data-health signals. A plant engineer decides the action; nothing writes back to the DCS.';
 
@@ -65,7 +67,7 @@ export function AdvRow({ a, rank, compact, onApplied, onNavigate, onDismiss }) {
             </>
           )}
           <div className="btn-row">
-            <button type="button" className="app-primary-btn btn-sm" onClick={go}>Open {a.route === '/' ? 'overview' : a.route.slice(1)} <ArrowRight size={12} /></button>
+            <button type="button" className="app-primary-btn btn-sm" onClick={go}>Open {ROUTE_LABEL[a.route] || a.route.slice(1)} <ArrowRight size={12} /></button>
             {onDismiss && a.status === 'open' && <button type="button" className="app-ghost-btn btn-sm" onClick={() => onDismiss(a)}>Dismiss</button>}
             <span className="status-chip status-chip-neutral" title="Engine">{a.engine}</span>
             <span className="mono faint" style={{ marginLeft: 'auto' }}>{a.id}</span>

@@ -6,6 +6,7 @@ const LAB = require('./lab');
 const CN = require('./connectivity');
 const PW = require('./power');
 const ADV = require('./advisory');
+const FX = require('./factory');
 const HIST = require('../kpi/history');
 const { KPIS } = require('../kpi/registry');
 const { notify } = require('./store');
@@ -21,6 +22,7 @@ function init() {
   LAB.seedSamples();
   CN.seed();
   PW.init();
+  FX.init();
   // The demo opens on a live story: XRF drift at Mattampally Kiln 2 and a wet,
   // low-glass slag rake at Jajpur (research scenarios 1 and 6).
   const s1 = SC.start('S1', 'MTP', 'K2'); s1.startedAt -= 60000; s1.level = 1;
@@ -37,6 +39,7 @@ function tick(quiet = false) {
   LAB.tick((plant, inst) => CN.conn.list.some((c) => c.plant === plant && c.key === inst && c.state !== 'online'));
   CN.tick();
   PW.tick();
+  FX.tick();
   ADV.tickEffects();
   HIST.tick(KPIS);
   const list = ADV.build();

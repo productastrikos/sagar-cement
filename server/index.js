@@ -16,7 +16,7 @@ app.use(express.json());
 
 app.use('/api/health', require('./routes/health'));
 app.use('/api/auth', require('./routes/auth'));
-for (const r of ['core', 'data', 'quality', 'energy', 'platform', 'sia']) app.use('/api', requireAuth, require(`./routes/${r}`));
+for (const r of ['core', 'data', 'quality', 'energy', 'platform', 'sia', 'factory']) app.use('/api', requireAuth, require(`./routes/${r}`));
 
 // In single-process deployments the API also serves the built React app.
 const CLIENT_BUILD_DIR = path.join(__dirname, '..', 'client', 'build');
