@@ -17,20 +17,31 @@ import { PLANT_EVENT } from './ui';
 import { TAB_GROUPS, groupActive } from '../pages/TabbedPage';
 import { useCopilot } from '@astrikos/sia-copilot';
 
-// Nine flat items. Quality, Energy, Site and Platform each open a tabbed page (see TabbedPage);
-// the item links to the group's first tab and stays highlighted on any of its tabs.
-const group = (key, icon, extra) => ({ group: TAB_GROUPS.find((g) => g.key === key), icon, ...extra });
+// Nine items under four static section labels. Quality, Energy, Site and Platform each open a tabbed
+// page (see TabbedPage); the item links to the group's first tab and stays highlighted on any of its tabs.
+const group = (key, icon, extra) => {
+  const g = TAB_GROUPS.find((x) => x.key === key);
+  return { group: g, icon, label: g.label, to: g.tabs[0].to, ...extra };
+};
 export const NAV = [
-  { to: '/', label: 'Fleet overview', icon: LayoutDashboard, end: true },
-  { to: '/command', label: 'Plant command centre', icon: MonitorDot },
-  { to: '/twin', label: 'Digital twin', icon: Box },
-  { to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
-  { to: '/impact', label: 'AI impact', icon: IndianRupee },
-  group('quality', FlaskConical),
-  group('energy', Zap),
-  group('site', Building2),
-  group('platform', Network, { count: 'dlq' }),
-].map((it) => (it.group ? { ...it, label: it.group.label, to: it.group.tabs[0].to } : it));
+  { section: 'Command', items: [
+    { to: '/', label: 'Fleet overview', icon: LayoutDashboard, end: true },
+    { to: '/command', label: 'Plant command centre', icon: MonitorDot },
+    { to: '/twin', label: 'Digital twin', icon: Box },
+  ] },
+  { section: 'AI studio', items: [
+    { to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
+    { to: '/impact', label: 'AI impact', icon: IndianRupee },
+  ] },
+  { section: 'Operations', items: [
+    group('quality', FlaskConical),
+    group('energy', Zap),
+    group('site', Building2),
+  ] },
+  { section: 'System', items: [
+    group('platform', Network, { count: 'dlq' }),
+  ] },
+];
 
 function usePopover() {
   const [open, setOpen] = useState(false);
@@ -172,22 +183,27 @@ export default function Shell({ children }) {
         {navOpen && <div className="drawer-backdrop" onClick={() => setNavOpen(false)} />}
         <nav className={`app-sidebar ${navOpen ? 'is-open' : ''}`} aria-label="Main navigation">
           {navOpen && <button type="button" className="icon-btn sm drawer-close only-mobile" aria-label="Close navigation" onClick={() => setNavOpen(false)}><X size={14} /></button>}
-          <div className="nav-list">
-            {NAV.map((it) => {
-              const n = it.count ? counts[it.count] : 0;
-              const to = { pathname: it.to, search: plant ? `?plant=${plant}` : '' };
-              const cls = (on) => `nav-item ${on ? 'active' : ''}`;
-              const body = (
-                <>
-                  <it.icon size={16} strokeWidth={1.75} /><span>{it.label}</span>
-                  {n > 0 && <span className={`nav-count ${it.count === 'advisory' && counts.urgentAdvisory ? 'is-urgent' : ''}`}>{n}</span>}
-                </>
-              );
-              if (!it.group) return <NavLink key={it.to} to={to} end={it.end} className={({ isActive }) => cls(isActive)}>{body}</NavLink>;
-              const on = groupActive(it.group, loc.pathname);
-              return <Link key={it.to} to={to} className={cls(on)} aria-current={on ? 'page' : undefined}>{body}</Link>;
-            })}
-          </div>
+          {NAV.map((sec) => (
+            <div key={sec.section} className="nav-section">
+              <div className="nav-section-label">{sec.section}</div>
+              <div className="nav-list">
+                {sec.items.map((it) => {
+                  const n = it.count ? counts[it.count] : 0;
+                  const to = { pathname: it.to, search: plant ? `?plant=${plant}` : '' };
+                  const cls = (on) => `nav-item ${on ? 'active' : ''}`;
+                  const body = (
+                    <>
+                      <it.icon size={16} strokeWidth={1.75} /><span>{it.label}</span>
+                      {n > 0 && <span className={`nav-count ${it.count === 'advisory' && counts.urgentAdvisory ? 'is-urgent' : ''}`}>{n}</span>}
+                    </>
+                  );
+                  if (!it.group) return <NavLink key={it.to} to={to} end={it.end} className={({ isActive }) => cls(isActive)}>{body}</NavLink>;
+                  const on = groupActive(it.group, loc.pathname);
+                  return <Link key={it.to} to={to} className={cls(on)} aria-current={on ? 'page' : undefined}>{body}</Link>;
+                })}
+              </div>
+            </div>
+          ))}
           <div className="powered-by">
             <span>Powered by</span>
             <img src="/astrikos-logo.png" alt="Astrikos" />

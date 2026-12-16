@@ -431,8 +431,10 @@ body:has(.app-drawer) .sia-dock, body:has(.app-studio) .sia-dock, body:has(.app-
 /* Room below the last row so the floating S!a launcher (fixed, bottom-right) never covers it */
 .app-main .page { padding-bottom:72px; }
 
-/* Sidebar: flat list of nine items (no group headers), a little air under the header */
-.app-sidebar .nav-list { margin-top:10px; }
+/* Sidebar: four static sections, a hairline between them. Compact enough for 1080p without scrolling. */
+.app-sidebar .nav-section + .nav-section { margin-top:8px; border-top:1px solid var(--app-border); }
+.app-sidebar .nav-section-label { padding:12px 16px 6px; }
+.app-sidebar .nav-section:first-child .nav-section-label { padding-top:10px; }
 
 /* Tabbed pages (Quality, Energy, Site, Platform): one row above the page; scrolls sideways on narrow screens */
 .tabbar-wrap { max-width:1600px; margin:0 auto 16px; border-bottom:1px solid var(--app-border); }
