@@ -9,6 +9,7 @@ import Shell from './components/Shell';
 import { Loading } from './components/ui';
 import Login from './pages/Login';
 import PocCopilot from './copilot/Copilot';
+import TabbedPage, { TAB_GROUPS } from './pages/TabbedPage';
 
 const Overview = lazy(() => import('./pages/Overview'));
 const Advisory = lazy(() => import('./pages/Advisory'));
@@ -32,6 +33,15 @@ const Security = lazy(() => import('./pages/Security'));
 const Workspace = lazy(() => import('./pages/Workspace'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
+// Existing pages, unchanged. Each sidebar group (Quality, Energy, Site, Platform) serves them
+// as tabs at their original paths, so every old link, tour step and S!a answer still lands.
+const TAB_PAGES = {
+  '/lab': <Lab />, '/genealogy': <Genealogy />, '/quality': <Quality />, '/prediction': <Prediction />,
+  '/energy': <Energy />, '/power': <Power />, '/dispatch': <Dispatch />, '/efficiency': <Efficiency />,
+  '/utilities': <Utilities />, '/yard': <Yard />, '/security': <Security />,
+  '/connectivity': <Connectivity />, '/field': <Field />, '/workspace': <Workspace />, '/platform': <Platform />,
+};
+
 function Authed() {
   const { user, loading } = useAuth();
   if (loading) return <Loading text="Signing you in…" />;
@@ -47,24 +57,13 @@ function Authed() {
                 <Route path="/" element={<Overview />} />
                 <Route path="/advisory" element={<Advisory />} />
                 <Route path="/impact" element={<Impact />} />
-                <Route path="/connectivity" element={<Connectivity />} />
-                <Route path="/lab" element={<Lab />} />
-                <Route path="/field" element={<Field />} />
-                <Route path="/genealogy" element={<Genealogy />} />
-                <Route path="/quality" element={<Quality />} />
-                <Route path="/prediction" element={<Prediction />} />
-                <Route path="/energy" element={<Energy />} />
-                <Route path="/power" element={<Power />} />
-                <Route path="/dispatch" element={<Dispatch />} />
-                <Route path="/efficiency" element={<Efficiency />} />
-                <Route path="/platform" element={<Platform />} />
                 <Route path="/command" element={<Command />} />
                 <Route path="/twin" element={<Twin />} />
-                <Route path="/utilities" element={<Utilities />} />
-                <Route path="/utilities/:area" element={<Utilities />} />
-                <Route path="/yard" element={<Yard />} />
-                <Route path="/security" element={<Security />} />
-                <Route path="/workspace" element={<Workspace />} />
+                {TAB_GROUPS.map((g) => (
+                  <Route key={g.key} element={<TabbedPage group={g.key} />}>
+                    {g.tabs.flatMap((t) => (t.routes || [t.to]).map((r) => <Route key={r} path={r} element={TAB_PAGES[t.to]} />))}
+                  </Route>
+                ))}
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

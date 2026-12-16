@@ -1,10 +1,10 @@
 // App shell (§7.1–§7.3, §7.16): header in fixed order, sidebar with the 3px
 // active rule, notifications, profile menu, mobile nav, demo director.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Bell, Bolt, Box, Building2, Cable, LayoutGrid, MonitorDot, ShieldCheck, Truck, Clapperboard, Cpu, Dna, FlaskConical, Gauge, GitBranch, LayoutDashboard, LineChart, LogOut, Menu, Moon, Network,
-  IndianRupee, Radar, RefreshCw, Sparkles, Sun, UserRound, Wand2, X, Zap,
+  Bell, Box, Building2, MonitorDot, Clapperboard, Cpu, FlaskConical, LayoutDashboard, LogOut, Menu, Moon, Network,
+  IndianRupee, RefreshCw, Sparkles, Sun, UserRound, X, Zap,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useLive } from '../lib/live';
@@ -14,40 +14,23 @@ import { fmtAgo, PLANT_NAME } from '../lib/format';
 import { AdvisoryPopover } from './Advisory';
 import DirectorDrawer from './Director';
 import { PLANT_EVENT } from './ui';
+import { TAB_GROUPS, groupActive } from '../pages/TabbedPage';
 import { useCopilot } from '@astrikos/sia-copilot';
 
+// Nine flat items. Quality, Energy, Site and Platform each open a tabbed page (see TabbedPage);
+// the item links to the group's first tab and stays highlighted on any of its tabs.
+const group = (key, icon, extra) => ({ group: TAB_GROUPS.find((g) => g.key === key), icon, ...extra });
 export const NAV = [
-  { section: 'Command', items: [
-    { to: '/', label: 'Fleet overview', icon: LayoutDashboard, end: true },
-    { to: '/command', label: 'Plant command centre', icon: MonitorDot },
-    { to: '/twin', label: 'Digital twin', icon: Box },
-  ] },
-  { section: 'AI studio', items: [
-    { to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
-    { to: '/impact', label: 'AI impact', icon: IndianRupee },
-  ] },
-  { section: 'Quality', items: [
-    { to: '/lab', label: 'Lab integration', icon: FlaskConical },
-    { to: '/genealogy', label: 'Material genealogy', icon: GitBranch },
-    { to: '/quality', label: 'Quality workbench', icon: Dna },
-    { to: '/prediction', label: 'Predict & optimise', icon: Wand2 },
-  ] },
-  { section: 'Energy & site', items: [
-    { to: '/energy', label: 'Energy scorecard', icon: Zap },
-    { to: '/power', label: 'Power automation', icon: Bolt },
-    { to: '/dispatch', label: 'ToD & dispatch', icon: LineChart },
-    { to: '/efficiency', label: 'Process efficiency', icon: Gauge },
-    { to: '/utilities', label: 'Facility & utilities', icon: Building2 },
-    { to: '/yard', label: 'Yard & logistics', icon: Truck },
-    { to: '/security', label: 'Security & access', icon: ShieldCheck },
-  ] },
-  { section: 'Platform', items: [
-    { to: '/connectivity', label: 'Connectivity & data health', icon: Cable, count: 'dlq' },
-    { to: '/field', label: 'Field & vision', icon: Radar },
-    { to: '/workspace', label: 'My workspace', icon: LayoutGrid },
-    { to: '/platform', label: 'Platform & architecture', icon: Network },
-  ] },
-];
+  { to: '/', label: 'Fleet overview', icon: LayoutDashboard, end: true },
+  { to: '/command', label: 'Plant command centre', icon: MonitorDot },
+  { to: '/twin', label: 'Digital twin', icon: Box },
+  { to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
+  { to: '/impact', label: 'AI impact', icon: IndianRupee },
+  group('quality', FlaskConical),
+  group('energy', Zap),
+  group('site', Building2),
+  group('platform', Network, { count: 'dlq' }),
+].map((it) => (it.group ? { ...it, label: it.group.label, to: it.group.tabs[0].to } : it));
 
 function usePopover() {
   const [open, setOpen] = useState(false);
@@ -189,22 +172,22 @@ export default function Shell({ children }) {
         {navOpen && <div className="drawer-backdrop" onClick={() => setNavOpen(false)} />}
         <nav className={`app-sidebar ${navOpen ? 'is-open' : ''}`} aria-label="Main navigation">
           {navOpen && <button type="button" className="icon-btn sm drawer-close only-mobile" aria-label="Close navigation" onClick={() => setNavOpen(false)}><X size={14} /></button>}
-          {NAV.map((g) => (
-            <div key={g.section}>
-              <div className="nav-section-label">{g.section}</div>
-              <div className="nav-list">
-                {g.items.map((it) => {
-                  const n = it.count ? counts[it.count] : 0;
-                  return (
-                    <NavLink key={it.to} to={{ pathname: it.to, search: plant ? `?plant=${plant}` : '' }} end={it.end} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                      <it.icon size={16} strokeWidth={1.75} /><span>{it.label}</span>
-                      {n > 0 && <span className={`nav-count ${it.count === 'advisory' && counts.urgentAdvisory ? 'is-urgent' : ''}`}>{n}</span>}
-                    </NavLink>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+          <div className="nav-list">
+            {NAV.map((it) => {
+              const n = it.count ? counts[it.count] : 0;
+              const to = { pathname: it.to, search: plant ? `?plant=${plant}` : '' };
+              const cls = (on) => `nav-item ${on ? 'active' : ''}`;
+              const body = (
+                <>
+                  <it.icon size={16} strokeWidth={1.75} /><span>{it.label}</span>
+                  {n > 0 && <span className={`nav-count ${it.count === 'advisory' && counts.urgentAdvisory ? 'is-urgent' : ''}`}>{n}</span>}
+                </>
+              );
+              if (!it.group) return <NavLink key={it.to} to={to} end={it.end} className={({ isActive }) => cls(isActive)}>{body}</NavLink>;
+              const on = groupActive(it.group, loc.pathname);
+              return <Link key={it.to} to={to} className={cls(on)} aria-current={on ? 'page' : undefined}>{body}</Link>;
+            })}
+          </div>
           <div className="powered-by">
             <span>Powered by</span>
             <img src="/astrikos-logo.png" alt="Astrikos" />
