@@ -3,7 +3,7 @@
 // quality & DG, water & emissions, fire & life safety. Read-only monitoring.
 import React from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router-dom';
-import { Building2, Download, Droplets, Flame, Gauge, Waves, Zap } from 'lucide-react';
+import { Building2, Download, Droplets, Flame, Gauge, Sparkles, Waves, Zap } from 'lucide-react';
 import { usePoll } from '../lib/live';
 import { useStudio } from '../lib/studio';
 import { useTokens } from '../lib/tokens';
@@ -25,6 +25,27 @@ export const AREA_META = {
 const ADV_MATCH = (plant, keys) => (a) => a.plant === plant && (keys ? keys.includes(a.key) : ['facility', 'utilities', 'safety'].includes(a.domain));
 const AREA_ADV = { hvac: ['F1', 'F2'], air: ['F3'], cooling: ['F4'], power: ['F5', 'E1', 'PF'], water: ['F3'], fire: ['F8'] };
 
+// The one AI line at the foot of a tile: the top open advisory for that area (its short title and monthly ₹ if it has one),
+// or a quiet "No open advisory". Opens the advisory page, as the page advisory strip does.
+const advValue = (a) => (a.impactLakh ? `₹${a.impactLakh} lakh${a.impactOnce ? ' one-off' : '/mo'}` : '');
+function AreaAi({ list, failed }) {
+  const navigate = useNavigate();
+  if (failed) return <span className="dt-ai-none">AI advisories unavailable</span>;
+  if (!list) return <span className="dt-ai-none">Checking AI advisories…</span>;
+  if (!list.length) return <span className="dt-ai-none">No open advisory</span>;
+  const go = (e) => { e.stopPropagation(); navigate('/advisory'); };
+  return (
+    <>
+      <span role="link" tabIndex={0} className="dt-ai" title={`${list[0].title}${advValue(list[0]) ? ` · ${advValue(list[0])}` : ''} — open in AI advisory`} onClick={go}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } }}>
+        <Sparkles size={11} aria-hidden="true" /><span className="dt-ai-text">{list[0].short || list[0].title}</span>
+        {advValue(list[0]) && <span className="dt-ai-val">· {advValue(list[0])}</span>}
+      </span>
+      {list.length > 1 && <span className="dt-ai-more">+{list.length - 1} more</span>}
+    </>
+  );
+}
+
 function AreaTabs({ plant, rags = {} }) {
   return (
     <nav className="area-tabs" aria-label="Utility areas">
@@ -38,12 +59,28 @@ function AreaTabs({ plant, rags = {} }) {
   );
 }
 
+// One line above the tiles, every number taken from this page's own data.
+function HubSummary({ areas, alarms, advisories }) {
+  const normal = areas.filter((a) => a.rag === 'normal').length;
+  const attention = areas.length - normal;
+  return (
+    <p className="dt-summary" aria-label="Utilities summary">
+      <b>{normal}</b> normal · <b>{attention}</b> {attention === 1 ? 'needs' : 'need'} attention · <b>{alarms}</b> active alarm{alarms === 1 ? '' : 's'}
+      {advisories !== null && <> · <b>{advisories}</b> open AI {advisories === 1 ? 'advisory' : 'advisories'}</>}
+    </p>
+  );
+}
+
 /* ── Hub ── */
 function Hub() {
   const navigate = useNavigate();
   const studio = useStudio();
   const [plant, setPlant] = usePlantParam('MTP');
   const { data, error, reload } = usePoll('/utilities', { plant });
+  const adv = usePoll('/advisories', { plant });
+  // Open advisories for this plant, grouped by the area whose AREA_ADV keys they match (ranked order is kept).
+  const openAdv = adv.data ? adv.data.list.filter((a) => a.plant === plant && a.status === 'open') : null;
+  const advByArea = (k) => openAdv && openAdv.filter((a) => AREA_ADV[k].includes(a.key));
   const download = () => studio.open({
     title: 'Facility & utilities', subtitle: `${data.plantName} · building management and plant utilities`, filters: [{ k: 'Plant', v: data.plantName }],
     sections: [
@@ -63,11 +100,17 @@ function Hub() {
         {data && <>
           <AreaTabs plant={plant} rags={Object.fromEntries(data.areas.map((a) => [a.key, a.rag]))} />
           <KpiRow cards={data.cards} cols={6} />
+          <HubSummary areas={data.areas} alarms={data.alarms.length} advisories={openAdv && new Set(openAdv.filter((a) => Object.values(AREA_ADV).some((ks) => ks.includes(a.key))).map((a) => a.id)).size} />
           <div className="domain-grid">
             {data.areas.map((a) => {
               const m = AREA_META[a.key];
               return <DomainTile key={a.key} title={a.title} icon={m.icon} rag={a.rag} cards={a.cards} onOpen={() => navigate(`${a.route}?plant=${plant}`)}
-                footer={a.alarms ? <><StatusChip tone={a.rag === 'critical' ? 'danger' : 'warning'}>{a.alarms} alarm{a.alarms > 1 ? 's' : ''}</StatusChip> Open {m.title.toLowerCase()}</> : <>No active alarms · open {m.title.toLowerCase()}</>} />;
+                footer={(
+                  <div className="dt-foot-col">
+                    <div className="dt-foot-row">{a.alarms ? <><StatusChip tone={a.rag === 'critical' ? 'danger' : 'warning'}>{a.alarms} alarm{a.alarms > 1 ? 's' : ''}</StatusChip> Open {m.title.toLowerCase()}</> : <>No active alarms · open {m.title.toLowerCase()}</>}</div>
+                    <div className="dt-foot-row"><AreaAi list={advByArea(a.key)} failed={!!adv.error && !adv.data} /></div>
+                  </div>
+                )} />;
             })}
           </div>
           <div className="split-wide">

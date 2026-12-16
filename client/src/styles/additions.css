@@ -450,3 +450,17 @@ body:has(.app-drawer) .sia-dock, body:has(.app-studio) .sia-dock, body:has(.app-
 .tab:focus-visible { outline-offset:-2px; }
 @media (max-width: 640px) { .tab { padding:10px 12px; } }
 @media (prefers-reduced-motion: reduce) { .tab { transition:none; } }
+
+/* Facility & utilities overview: AI line at the foot of each tile, and the summary line above the tiles */
+.dt-summary { margin:0; font-size:12.5px; color:var(--app-text-muted); }
+.dt-summary b { color:var(--app-text); font-family:"Lexend Deca",sans-serif; font-variant-numeric:tabular-nums; }
+.domain-foot .dt-foot-col { display:flex; flex-direction:column; gap:7px; min-width:0; flex:1; }
+.domain-foot .dt-foot-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.dt-ai { display:inline-flex; align-items:center; gap:5px; min-width:0; max-width:100%; padding:2px 8px; border-radius:999px; cursor:pointer;
+  background:var(--app-violet-bg); color:var(--app-advisory-soft); border:1px solid var(--app-advisory-border); font-size:11px; font-weight:700; line-height:1.4; }
+.dt-ai svg { flex:none; }
+.dt-ai-val { flex:none; white-space:nowrap; }
+.dt-ai-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dt-ai:hover { border-color:var(--app-advisory); color:var(--app-advisory); }
+.dt-ai-none { color:var(--app-text-faint); font-style:italic; }
+.dt-ai-more { flex:none; color:var(--app-text-faint); }
