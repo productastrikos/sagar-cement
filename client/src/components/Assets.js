@@ -29,7 +29,7 @@ export function AssetTable({ assets, onRow }) {
           <button type="button" className="asset-row" onClick={onRow ? () => onRow(a) : undefined} aria-label={`${a.name}, ${a.risk} risk, likely failure in ${daysText(a)}. Open in the digital twin`}>
             <span className="grow">
               <span className="asset-name">{a.name}{a.plannedStop && <> <StatusChip tone="success">Stop booked</StatusChip></>}</span>
-              <span className="faint small">Health {a.health} · {a.vibMmS} mm/s · bearing {a.bearingC} °C</span>
+              <span className="faint small">Health {a.health} · {a.vibMmS.toFixed(2)} mm/s · bearing {a.bearingC} °C</span>
             </span>
             <span className="asset-days"><b>{daysText(a)}</b><span className="faint small">to likely failure</span></span>
             <StatusChip tone={a.riskTone}>{a.risk}</StatusChip>
@@ -54,7 +54,7 @@ export function AssetAI({ assets }) {
             </div>
             <div className="row" style={{ gap: 10, margin: '4px 0' }}>
               <Spark values={a.vibTrend} label={`${a.name} vibration, last 14 days`} />
-              <span className="small">Health {a.health} · {a.vibMmS} mm/s · {a.bearingC} °C bearing</span>
+              <span className="small">Health {a.health} · {a.vibMmS.toFixed(2)} mm/s · {a.bearingC} °C bearing</span>
             </div>
             <div className="small"><b>Likely failure in {daysText(a)}</b></div>
             <div className="faint small">Unplanned breakdown ≈ ₹{a.unplannedLakh} lakh vs planned stop ≈ ₹{a.plannedLakh} lakh (simulated / estimated)</div>

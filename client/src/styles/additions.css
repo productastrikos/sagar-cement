@@ -427,3 +427,6 @@ body:has(.app-drawer) .sia-dock, body:has(.app-studio) .sia-dock, body:has(.app-
 .twin-walk .tw-dot { width:10px; height:10px; border-radius:999px; border:1.5px solid var(--app-border-strong); }
 .twin-walk .tw-actions .is-next .tw-dot { border-color:var(--app-violet); }
 @media (prefers-reduced-motion: reduce) { .twin-walk .tw-bar i { transition:none; } }
+
+/* Room below the last row so the floating S!a launcher (fixed, bottom-right) never covers it */
+.app-main .page { padding-bottom:72px; }

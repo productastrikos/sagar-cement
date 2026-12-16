@@ -217,7 +217,7 @@ function ruleAdvisories() {
       engine: 'S!aP predictive-maintenance model (vibration + bearing temperature)', zone: asset.zone, assetId: asset.id,
       cause: 'Vibration and bearing temperature are climbing together and the health score is falling faster than normal wear — the pattern that precedes a bearing or gearing failure.',
       evidence: [
-        { kind: 'FACT', text: `Vibration ${asset.vibMmS} mm/s against a ${asset.vibLimit} mm/s alarm; bearing temperature ${asset.bearingC} °C against ${asset.bearingLimit} °C.` },
+        { kind: 'FACT', text: `Vibration ${asset.vibMmS.toFixed(2)} mm/s against a ${asset.vibLimit} mm/s alarm; bearing temperature ${asset.bearingC} °C against ${asset.bearingLimit} °C.` },
         { kind: 'FACT', text: `Health ${asset.health}/100 and falling about ${asset.healthLossPerDay} points a day.` },
         { kind: 'INFERENCE', text: `Likely failure in ${asset.daysToFailure} days (range ${asset.daysLow}–${asset.daysHigh}). An unplanned breakdown costs about ₹${asset.unplannedLakh} lakh against ₹${asset.plannedLakh} lakh for a planned stop (simulated / estimated, one-off).` },
       ],

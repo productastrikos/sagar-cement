@@ -336,6 +336,12 @@ console.log('Trust & governance');
   }));
 }
 
+console.log('Display formats');
+{
+  const pm = require('./advisory').list().find((x) => x.key === 'PM');
+  check(!pm || /Vibration \d+\.\d{2} mm\/s/.test(pm.evidence[0].text), 'display: PM evidence does not show vibration to two decimals');
+}
+
 console.log('AI shift report');
 {
   const SIA = require('../routes/sia');

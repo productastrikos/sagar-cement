@@ -33,7 +33,7 @@ export default function Command() {
       tableSection('adv', 'Open advisories', ['Advisory', 'Severity', 'Engine'], data.advisories.map((a) => [a.title, a.severity, a.engine])),
       kpisSection(data.ehs, 'Maintenance & EHS', 'ehs'),
       tableSection('assets', 'Asset health — top 5 by risk', ['Asset', { h: 'Health', num: true }, { h: 'Vibration mm/s', num: true }, 'Days to likely failure', 'Risk', { h: 'Unplanned ₹ lakh (est.)', num: true }, { h: 'Planned ₹ lakh (est.)', num: true }],
-        data.assets.map((a) => [a.name, a.health, a.vibMmS, daysText(a), a.risk, a.unplannedLakh, a.plannedLakh])),
+        data.assets.map((a) => [a.name, a.health, a.vibMmS.toFixed(2), daysText(a), a.risk, a.unplannedLakh, a.plannedLakh])),
       textSection('note', 'About this data', data.estimated),
     ],
   });

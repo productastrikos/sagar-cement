@@ -116,6 +116,9 @@ export default function Twin() {
     else if (incStep === 2 && incApplied >= incTotal) timer = setTimeout(() => goInc(3), 2500);
     return () => clearTimeout(timer);
   }, [incStep, incSeen, incApplied, incBusy, incTotal, motion, goInc, applyNext]);
+  // Keep the incident card in view as each step arrives (the canvas can be taller than the screen).
+  const incCard = useRef(null);
+  useEffect(() => { if (incStep != null) incCard.current?.scrollIntoView({ block: 'nearest', behavior: motion ? 'smooth' : 'auto' }); }, [incStep, motion]);
   useEffect(() => { setInc(null); }, [plant]);
   const incZone = incInfo ? data?.zones.find((z) => z.id === incInfo.zone) : null;
   const incNext = () => {
@@ -194,7 +197,7 @@ export default function Twin() {
                   </div>
                 )}
                 {inc && (
-                  <div className="twin-float bc twin-walk tw-inc" role="region" aria-label="Incident replay" aria-live="polite">
+                  <div ref={incCard} className="twin-float bc twin-walk tw-inc" role="region" aria-label="Incident replay" aria-live="polite">
                     <div className="tw-head"><span className="tw-step">Step {inc.i + 1} of {incSteps}</span>
                       <b>{['Incident starts', 'AI advisory appears', 'A person approves', recoveryTitle][inc.i]}</b>
                       <button type="button" className="icon-btn" aria-label="Close the incident replay" onClick={() => setInc(null)}><X size={14} /></button></div>
