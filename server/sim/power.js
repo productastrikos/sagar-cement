@@ -176,4 +176,9 @@ function dispatchDay(plantId, shiftHours = 0) {
   };
 }
 
-module.exports = { power, hourFor, demoClock, init, tick, supplyAt, mdForecast, mdExposure, dispatchDay, baseLoadMw, solarFrac, MD_SAMPLES };
+/** Demo reset: undo what applied advisories changed (PF correction, solar cleaning) — the same start values init() sets. */
+function resetCorrections() {
+  for (const p of PLANTS) { const st = power[p.id]; st.pf = p.id === 'DCP' ? 0.972 : 0.982; st.solarPr = p.id === 'GDP' ? 0.74 : 0.8; }
+}
+
+module.exports = { resetCorrections, power, hourFor, demoClock, init, tick, supplyAt, mdForecast, mdExposure, dispatchDay, baseLoadMw, solarFrac, MD_SAMPLES };

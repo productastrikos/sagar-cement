@@ -214,6 +214,85 @@ const api = (method, path, who, body) => listening.then(() => new Promise((resol
   }));
 }
 
+console.log('Demo incident: replay and reset');
+{
+  const ADV = require('./advisory');
+  const IM = require('./impact');
+  const AS = require('./assets');
+  const DEMO = require('./demo');
+  const s1 = () => SC.active.find((s) => s.key === 'S1' && s.plant === 'MTP');
+  const settle = (n = 8) => { for (let i = 0; i < n; i++) E.tick(true); };
+  DEMO.reset(); settle(4);
+  check(s1() && s1().level > 0.8, 'demo: boot incident not at full level after reset');
+
+  // Replay restarts the scenario from its start, and it escalates again from a clean point.
+  const out = DEMO.replay('S1', 'MTP');
+  check(s1().level === 0 && s1().applied.size === 0 && Date.now() - s1().startedAt < 2000, 'replay: scenario timeline not restarted');
+  check(out.advisoryId === 'ADV-S1-MTP' && out.zone === 'kiln' && out.confidence === SC.DEFS.S1.confidence && out.impactLakh === SC.DEFS.S1.impact && out.actions.length === SC.DEFS.S1.actions.length, 'replay: response does not match the scenario definition');
+  settle(3);
+  check(s1().level < 0.12 && !ADV.list().some((a) => a.id === 'ADV-S1-MTP'), 'replay: advisory present before the incident has escalated');
+  s1().startedAt -= 16000; settle(6);
+  const mid = s1().level;
+  check(mid > 0.12 && mid < 0.9, `replay: level ${mid.toFixed(2)} not mid-escalation`);
+  s1().startedAt -= 60000; settle(14);
+  check(s1().level > 0.9 && ADV.list().find((a) => a.id === 'ADV-S1-MTP')?.status === 'open', 'replay: incident did not escalate back to an open advisory');
+
+  // A replay must not double-count the impact ledger.
+  const others = IM.ledger().fleet.approvedLakh;
+  ADV.apply('ADV-S1-MTP', 0, { username: 'selftest' });
+  const first = IM.ledger();
+  check(first.fleet.appliedActions >= 1 && ADV.ledger['ADV-S1-MTP'], 'replay: apply did not reach the ledger');
+  DEMO.replay('S1', 'MTP');
+  const cleared = IM.ledger();
+  check(!ADV.ledger['ADV-S1-MTP'] && !cleared.applied.some((r) => r.id === 'ADV-S1-MTP'), 'replay: previous applied record not removed');
+  check(Math.abs(cleared.fleet.approvedLakh - others) < 0.2 && cleared.fleet.appliedActions === first.fleet.appliedActions - 1, 'replay: ledger totals not rolled back for the replayed advisory');
+  s1().startedAt -= 80000; settle(14);
+  ADV.apply('ADV-S1-MTP', 0, { username: 'selftest' });
+  const again = IM.ledger();
+  check(Math.abs(again.fleet.approvedLakh - first.fleet.approvedLakh) < 0.2 && again.fleet.appliedActions === first.fleet.appliedActions && again.applied.filter((r) => r.id === 'ADV-S1-MTP').length === 1, 'replay: replayed incident inflated the AI impact ledger');
+  check(ADV.list().find((a) => a.id === 'ADV-S1-MTP').actions.filter((x) => x.applied).length === 1, 'replay: stale applied actions survived the replay');
+  let threw = 0;
+  for (const [k, p] of [['NOPE', 'MTP'], ['S1', 'BYV'], ['S1', 'XXX']]) { try { DEMO.replay(k, p); } catch (e) { threw += e.status >= 400 ? 1 : 0; } }
+  check(threw === 3, 'replay: bad scenario / plant / plant type not rejected');
+
+  // Reset returns the simulation to its start state.
+  PW.power.DCP.pf = 0.99; PW.power.GDP.solarPr = 0.9; CN.wanOutage('MTP', 30);
+  ADV.effects.pfFix.DCP = true; ADV.effects.todAdopted.MTP = true;
+  const pm = AS.urgent(); if (pm) AS.schedule(pm.id);
+  ADV.apply('ADV-S6-JJP', 0, { username: 'selftest' });
+  DEMO.reset();
+  const keys = SC.active.map((s) => `${s.key}@${s.plant}`).sort();
+  check(JSON.stringify(keys) === JSON.stringify(['S1@MTP', 'S6@JJP']) && SC.active.every((s) => s.level === 1 && s.applied.size === 0), `reset: scenarios not back to the boot pair (${keys})`);
+  check(Object.keys(ADV.ledger).length === 0 && Object.values(ADV.effects).every((m) => Object.keys(m).length === 0), 'reset: ledger or advisory effects not cleared');
+  const Z = IM.ledger();
+  check(Z.fleet.approvedLakh === 0 && Z.fleet.appliedActions === 0 && Z.fleet.appliedEntries === 0 && Z.applied.length === 0, 'reset: impact ledger not back to zero applied');
+  check(PW.power.DCP.pf === 0.972 && PW.power.GDP.solarPr === 0.74 && PW.power.MTP.pf === 0.982, 'reset: power factor / solar PR not restored');
+  check(Object.values(CN.conn.gateways).every((g) => !g.downUntil), 'reset: edge outage not cleared');
+  check(!pm || !AS.byAssetId(pm.id).plannedStop, 'reset: booked asset stop not cleared');
+  settle(3);
+  check(ADV.list().filter((a) => a.status !== 'open').length === 0, 'reset: advisories not all open again');
+  for (const id of ['o.output', 'q.fcaoInSpec', 'e.sec', 'a.open']) check(JSON.stringify(I.insight(id, { tf: '24H' }).series) === JSON.stringify(I.insight(id, { tf: '24H' }).series), `reset: ${id} not deterministic afterwards`);
+  check(I.card('o.output').value === I.insight('o.output', { tf: '24H' }).hero.display, 'reset: card ≠ drawer hero afterwards');
+
+  // Endpoints are admin-only; rejected calls change nothing.
+  const snap = () => JSON.stringify(SC.active.map((s) => [s.key, s.plant, s.applied.size, Math.round(s.startedAt / 1000)]));
+  const stateBefore = snap();
+  pending.push((async () => {
+    for (const who of ['usr-quality', 'usr-process', 'usr-energy']) {
+      const a = await api('POST', '/demo/incident', who, { key: 'S1', plant: 'MTP' });
+      const b = await api('POST', '/demo/reset', who, {});
+      check(a.status === 403 && b.status === 403, `demo endpoints: ${who} got ${a.status}/${b.status}, expected 403`);
+    }
+    check((await api('POST', '/demo/incident', null, {})).status === 401 && (await api('POST', '/demo/reset', null, {})).status === 401, 'demo endpoints: anonymous call not rejected');
+    check(snap() === stateBefore, 'demo endpoints: a rejected call still changed the simulation');
+    const ok = await api('POST', '/demo/incident', 'usr-admin', { key: 'S1', plant: 'MTP' });
+    check(ok.status === 200 && ok.json.zone === 'kiln' && ok.json.advisoryId === 'ADV-S1-MTP' && s1().level < 0.5, 'demo endpoints: admin replay failed');
+    check((await api('POST', '/demo/incident', 'usr-admin', { key: 'NOPE' })).status === 404 && (await api('POST', '/demo/incident', 'usr-admin', { key: 'S1', plant: 'BYV' })).status === 400, 'demo endpoints: bad input not rejected');
+    const rs = await api('POST', '/demo/reset', 'usr-admin', {});
+    check(rs.status === 200 && Object.keys(ADV.ledger).length === 0 && s1().level === 1, 'demo endpoints: admin reset failed');
+  })());
+}
+
 console.log('AI shift report');
 {
   const SIA = require('../routes/sia');

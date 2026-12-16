@@ -156,4 +156,7 @@ function command(pid) {
   return { domains, alarms: FAC.alarms(pid).slice(0, 8), advisories: adv.slice(0, 6) };
 }
 
-module.exports = { view, command, OVERLAYS, DOMAINS };
+/** The twin zone an advisory key is pinned to at a plant (first zone of its list that the plant has). */
+const zoneFor = (key, pid) => (ADV_ZONES[key] || []).find((z) => PLANT_SITE[pid].twin.some((t) => t.id === z)) || null;
+
+module.exports = { view, command, zoneFor, OVERLAYS, DOMAINS };

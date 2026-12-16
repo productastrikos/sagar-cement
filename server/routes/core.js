@@ -11,6 +11,8 @@ const LAB = require('../sim/lab');
 const CN = require('../sim/connectivity');
 const PW = require('../sim/power');
 const ENGINE = require('../sim/engine');
+const DEMO = require('../sim/demo');
+const { requireRole } = require('../middleware/auth');
 const { audit, notifications, logAudit } = require('../sim/store');
 
 const router = express.Router();
@@ -157,6 +159,20 @@ router.post('/director/reset', (req, res) => {
   Object.values(CN.conn.gateways).forEach((g) => { g.downUntil = 0; });
   logAudit(req.user, 'Reset demo', 'All scenarios cleared');
   res.json({ ok: true });
+});
+
+/* ── Demo: play the incident / reset (admin only) ──────────────────────── */
+router.post('/demo/incident', requireRole('plant_admin'), (req, res) => {
+  try {
+    const out = DEMO.replay(req.body?.key || DEMO.DEFAULT.key, req.body?.plant || undefined);
+    logAudit(req.user, 'Replayed demo incident', `${out.short} at ${out.plantName}`);
+    res.json(out);
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+router.post('/demo/reset', requireRole('plant_admin'), (req, res) => {
+  const out = DEMO.reset();
+  logAudit(req.user, 'Reset demo', 'Simulation returned to its start state');
+  res.json(out);
 });
 
 /* ── Fleet overview ────────────────────────────────────────────────────── */

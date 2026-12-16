@@ -123,6 +123,7 @@ function urgent() {
   return all.sort((x, y) => x.daysToFailure - y.daysToFailure || x.health - y.health)[0] || null;
 }
 const schedule = (id) => { planned[id] = true; };
+const reset = () => { for (const k of Object.keys(planned)) delete planned[k]; };
 const byAssetId = (id) => PLANTS.flatMap((p) => build(p)).find((a) => a.id === id) || null;
 
-module.exports = { list, top, forZone, index, urgent, schedule, byAssetId, ZONE_NAME, CONTRIB_RS_PER_T };
+module.exports = { list, top, forZone, index, urgent, schedule, reset, byAssetId, ZONE_NAME, CONTRIB_RS_PER_T };

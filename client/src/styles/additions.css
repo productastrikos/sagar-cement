@@ -415,3 +415,15 @@ body:has(.app-drawer) .sia-dock, body:has(.app-studio) .sia-dock, body:has(.app-
 /* Impact page: five ledger stats in one row, two per row on narrow screens */
 .stat-grid.cols-5 { grid-template-columns:repeat(5, minmax(0,1fr)); }
 @media (max-width: 1100px) { .stat-grid.cols-5 { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+
+/* Play the incident: captioned replay inside the existing walkthrough card */
+.twin-walk.tw-inc { max-height:calc(100% - 28px); overflow:auto; }
+.twin-walk .tw-actions { list-style:none; margin:6px 0 0; padding:0; display:flex; flex-direction:column; gap:5px; font-size:12.5px; color:var(--app-text-muted); }
+.twin-walk .tw-actions li { display:flex; gap:6px; align-items:flex-start; }
+.twin-walk .tw-actions li svg, .twin-walk .tw-actions .tw-dot { flex:none; margin-top:3px; }
+.twin-walk .tw-actions .is-done { color:var(--app-text); }
+.twin-walk .tw-actions .is-done svg { color:var(--app-success); }
+.twin-walk .tw-actions .is-next { color:var(--app-text); }
+.twin-walk .tw-dot { width:10px; height:10px; border-radius:999px; border:1.5px solid var(--app-border-strong); }
+.twin-walk .tw-actions .is-next .tw-dot { border-color:var(--app-violet); }
+@media (prefers-reduced-motion: reduce) { .twin-walk .tw-bar i { transition:none; } }

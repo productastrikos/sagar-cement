@@ -320,9 +320,25 @@ function dismiss(id, user) {
   build();
 }
 
+/** Demo replay: drop one advisory's decision and applied record so a restarted incident starts clean and its impact is not counted twice. */
+function forget(id) {
+  delete decisions[id];
+  delete ledger[id];
+  build();
+}
+
+/** Demo reset: forget every decision, applied record and physical effect (PF fix, ToD adoption, solar cleaning, booked stops). */
+function reset() {
+  for (const k of Object.keys(decisions)) delete decisions[k];
+  for (const k of Object.keys(ledger)) delete ledger[k];
+  for (const k of Object.keys(effects)) effects[k] = {};
+  AS.reset();
+  build();
+}
+
 /** Apply effects that persist after a decision (PF correction raises the plant's PF). */
 function tickEffects() {
   for (const pid of Object.keys(effects.pfFix)) { const st = PW.power[pid]; st.pf = Math.min(0.992, st.pf + 0.004); }
 }
 
-module.exports = { list, build, apply, dismiss, ledger, proofOf, PRIMARY_KPI, effects, tickEffects, giveaway, SEV_TONE };
+module.exports = { list, build, apply, dismiss, forget, reset, ledger, proofOf, PRIMARY_KPI, effects, tickEffects, giveaway, SEV_TONE };

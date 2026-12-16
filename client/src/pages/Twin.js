@@ -2,16 +2,19 @@
 // loaded, orbit with mouse or touch) or a 2D plan, coloured by an overlay:
 // health, process, quality, energy, utilities or security. Selecting a zone
 // shows its live KPIs and open advisories and links to the page that owns it.
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Box, ChevronLeft, ChevronRight, Download, Factory, Map as MapIcon, Pause, Play, Route, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Box, CheckCircle2, ChevronLeft, ChevronRight, Download, Factory, Map as MapIcon, Pause, Play, RotateCcw, Route, Sparkles, X } from 'lucide-react';
 import { usePoll } from '../lib/live';
+import { get, post } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { useToast } from '../lib/toast';
 import { useStudio } from '../lib/studio';
 import { useTokens } from '../lib/tokens';
 import { tableSection, textSection } from '../lib/doc';
-import { PageAdvisoryStrip } from '../components/Advisory';
+import { PageAdvisoryStrip, ProofBlock } from '../components/Advisory';
 import TwinPlan from '../components/TwinPlan';
-import { PageHeader, Panel, PageState, Segmented, StatusChip, SEV_TONE, usePlantParam } from '../components/ui';
+import { PageHeader, Panel, PageState, Segmented, StatusChip, RAG_TONE, SEV_TONE, usePlantParam } from '../components/ui';
 import { PlantBar, SimNote } from '../components/factory';
 import { AssetAI } from '../components/Assets';
 
@@ -45,9 +48,87 @@ export default function Twin() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walk, stages.length]);
-  const startWalk = () => { setOverlay('ai'); setWalk({ i: 0, playing: true }); if (stages[0]) setZone(stages[0].zone); };
+  const startWalk = () => { setInc(null); setOverlay('ai'); setWalk({ i: 0, playing: true }); if (stages[0]) setZone(stages[0].zone); };
   const stopWalk = () => { setWalk(null); setZone(null); };
   const stage = walk ? stages[walk.i] : null;
+
+  // "Play the incident": replays one existing scenario (admin only) and narrates it in the walkthrough card —
+  // 0 incident starts · 1 AI advisory appears · 2 a person approves each action · 3 the zone recovers.
+  // Everything shown is read live from the simulation; nothing is scripted, and "recovered" only appears when the KPI is back in band.
+  const { user } = useAuth();
+  const toast = useToast();
+  const isAdmin = user?.role === 'plant_admin';
+  const [inc, setInc] = useState(null); // { i, info, adv, proof, seen, applied, busy }
+  const incInfo = inc?.info;
+  const incRef = useRef(null);
+  incRef.current = inc;
+  const incSteps = 4;
+  const startIncident = async () => {
+    try {
+      const info = await post('/demo/incident', { plant, key: data.type === 'integrated' ? 'S1' : 'S6' });
+      setWalk(null); setOverlay('ai'); setZone(info.zone);
+      setInc({ i: 0, info, adv: null, proof: null, seen: false, applied: 0, busy: false });
+      reload();
+    } catch (e) { toast('danger', 'Could not play the incident', e.message); }
+  };
+  const resetDemo = async () => {
+    try {
+      await post('/demo/reset');
+      setInc(null); setWalk(null); setOverlay('health'); setZone(null); reload();
+      toast('success', 'Demo reset', 'The simulation is back to its start state.');
+    } catch (e) { toast('danger', 'Could not reset the demo', e.message); }
+  };
+  const goInc = useCallback((i) => setInc((c) => (c ? { ...c, i } : c)), []);
+  const applyNext = useCallback(async () => {
+    const c = incRef.current;
+    if (!c || c.busy || c.applied >= c.info.actions.length) return;
+    setInc((x) => (x ? { ...x, busy: true } : x));
+    try { await post(`/advisories/${c.info.advisoryId}/apply`, { idx: c.applied }); setInc((x) => (x ? { ...x, applied: x.applied + 1, busy: false } : x)); } catch (e) { toast('danger', 'Could not apply', e.message); setInc((x) => (x ? { ...x, busy: false } : x)); }
+  }, [toast]);
+  // Read the live advisory and its Before → Now proof while the incident plays.
+  useEffect(() => {
+    if (!incInfo) return undefined;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const [advs, imp] = await Promise.all([get('/advisories', { plant: incInfo.plant }), get('/impact')]);
+        if (!alive) return;
+        const adv = advs.list.find((a) => a.id === incInfo.advisoryId);
+        const row = imp.applied.find((r) => r.id === incInfo.advisoryId);
+        setInc((c) => (c && c.info === incInfo ? { ...c, adv: adv || c.adv, proof: row?.proof || adv?.proof || c.proof, seen: c.seen || adv?.status === 'open' } : c));
+        reload();
+      } catch { /* keep the last reading */ }
+    };
+    poll();
+    const timer = setInterval(poll, 2500);
+    return () => { alive = false; clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incInfo]);
+  // Auto-advance. With reduced motion the presenter steps through by hand instead. Keyed on the step state only,
+  // so the 2.5 s poll (which replaces the object) does not restart the timers.
+  const incStep = inc?.i; const incSeen = inc?.seen; const incApplied = inc?.applied; const incBusy = inc?.busy; const incTotal = inc?.info.actions.length;
+  useEffect(() => {
+    if (incStep == null || !motion) return undefined;
+    let timer;
+    if (incStep === 0 && incSeen) timer = setTimeout(() => goInc(1), 2500);
+    else if (incStep === 1) timer = setTimeout(() => goInc(2), 7000);
+    else if (incStep === 2 && incApplied < incTotal && !incBusy) timer = setTimeout(applyNext, 3500);
+    else if (incStep === 2 && incApplied >= incTotal) timer = setTimeout(() => goInc(3), 2500);
+    return () => clearTimeout(timer);
+  }, [incStep, incSeen, incApplied, incBusy, incTotal, motion, goInc, applyNext]);
+  useEffect(() => { setInc(null); }, [plant]);
+  const incZone = incInfo ? data?.zones.find((z) => z.id === incInfo.zone) : null;
+  const incNext = () => {
+    if (!inc) return;
+    if (inc.i === 0 && inc.seen) goInc(1);
+    else if (inc.i === 1) goInc(2);
+    else if (inc.i === 2) { if (inc.applied < inc.info.actions.length) applyNext(); else goInc(3); }
+  };
+  // "Recovered" only when the live signal is back in band AND the zone's own health has cleared — never earlier.
+  const zoneHealth = incZone?.overlays?.health?.rag;
+  const sigBack = inc?.proof?.status === 'recovered' || inc?.proof?.status === 'steady';
+  const recoveryTitle = sigBack && zoneHealth === 'normal' ? 'Zone recovered' : sigBack ? 'Signal recovered · zone still clearing' : 'Zone recovers';
+  const incCanNext = inc && !inc.busy && ((inc.i === 0 && inc.seen) || inc.i === 1 || inc.i === 2);
   const TYPE_TONE = { Predict: 'ai', Optimise: 'success', Detect: 'warning', Vision: 'info', GenAI: 'ai' };
   const counts = data ? data.zones.reduce((a, z) => { const r = z.overlays?.[overlay]?.rag; if (r) a[r] = (a[r] || 0) + 1; return a; }, {}) : {};
   const download = () => studio.open({
@@ -68,6 +149,8 @@ export default function Twin() {
           <Factory size={15} /><span><b>{data.plantName}</b> · {data.story}</span>
           {data.aiSummary && <span className="twin-story-ai"><Sparkles size={13} /> {data.aiSummary.models} AI models live{data.aiSummary.impactLakhMonth ? ` · ₹${data.aiSummary.impactLakhMonth} lakh/month at stake in open advisories` : ''}</span>}
           {!walk && <button type="button" className="app-primary-btn btn-sm" onClick={startWalk}><Route size={13} /> Walk the process</button>}
+          {isAdmin && !inc && <button type="button" className="app-ai-btn btn-sm" onClick={startIncident}><Play size={13} /> Play the incident</button>}
+          {isAdmin && <button type="button" className="app-ghost-btn btn-sm" onClick={resetDemo}><RotateCcw size={13} /> Reset demo</button>}
         </div>
       )}
       <PlantBar plant={plant} setPlant={(v) => { setZone(null); setPlant(v); }}>
@@ -108,6 +191,41 @@ export default function Twin() {
                       <button type="button" className="app-primary-btn btn-sm" disabled={walk.i + 1 >= stages.length} onClick={() => goStep(walk.i + 1)}>Next <ChevronRight size={13} /></button>
                     </div>
                     <div className="tw-bar"><i style={{ width: `${((walk.i + 1) / stages.length) * 100}%` }} /></div>
+                  </div>
+                )}
+                {inc && (
+                  <div className="twin-float bc twin-walk tw-inc" role="region" aria-label="Incident replay" aria-live="polite">
+                    <div className="tw-head"><span className="tw-step">Step {inc.i + 1} of {incSteps}</span>
+                      <b>{['Incident starts', 'AI advisory appears', 'A person approves', recoveryTitle][inc.i]}</b>
+                      <button type="button" className="icon-btn" aria-label="Close the incident replay" onClick={() => setInc(null)}><X size={14} /></button></div>
+                    {inc.i === 0 && <p>{inc.info.title} at {inc.info.plantName}. Signals at the <b>{incZone?.name || 'plant'}</b> start to drift — the simulation is escalating this incident from a clean start. {inc.seen ? 'The AI has caught it.' : 'Watching for the AI to catch it — in the simulation this takes about 20 seconds.'}</p>}
+                    {inc.i === 1 && (
+                      <p><b>{inc.adv?.title || inc.info.title}</b>. The <b>{incZone?.name}</b> zone {incZone?.overlays?.ai?.rag === 'critical' ? 'turns red' : 'is flagged'} on the AI forecast. Confidence <b>{inc.adv?.confidence ?? inc.info.confidence}%</b> · ≈ <b>₹{inc.adv?.impactLakh ?? inc.info.impactLakh} lakh/month</b> at stake (simulated / estimated) · {inc.adv?.engine || inc.info.engine}.{' '}
+                        {incZone?.overlays?.ai?.rag && <StatusChip tone={RAG_TONE[incZone.overlays.ai.rag]}>{incZone.name}: {incZone.overlays.ai.rag}</StatusChip>}</p>
+                    )}
+                    {inc.i === 2 && (
+                      <>
+                        <p className="small">Recommend, a person approves — nothing writes back to the DCS. In this demo the presenter approves each action:</p>
+                        <ul className="tw-actions">{inc.info.actions.map((a) => (
+                          <li key={a.idx} className={inc.applied > a.idx ? 'is-done' : inc.applied === a.idx ? 'is-next' : ''}>
+                            {inc.applied > a.idx ? <CheckCircle2 size={12} aria-label="Applied" /> : <span className="tw-dot" aria-hidden="true" />} <b>{a.role}:</b> {a.text}
+                          </li>))}
+                        </ul>
+                      </>
+                    )}
+                    {inc.i === 3 && (
+                      <>
+                        {inc.proof ? <ProofBlock p={inc.proof} /> : <p className="small">Waiting for the first reading after the actions…</p>}
+                        <p className="small">{recoveryTitle === 'Zone recovered' ? 'The signal is back in its band and the zone has cleared.' : sigBack ? 'The signal is back in its band. The zone stays coloured while its slower, windowed KPIs clear — it is not painted green early.' : 'The simulation is easing the incident down as the actions take effect — this is live, not scripted.'}{' '}
+                          {incZone?.overlays?.ai?.rag && <StatusChip tone={RAG_TONE[incZone.overlays.ai.rag]}>AI forecast: {incZone.overlays.ai.rag}</StatusChip>}{' '}
+                          {zoneHealth && <StatusChip tone={RAG_TONE[zoneHealth]}>{incZone.name} health: {zoneHealth}</StatusChip>}</p>
+                      </>
+                    )}
+                    <div className="tw-ctl">
+                      {!motion && <button type="button" className="app-primary-btn btn-sm" disabled={!incCanNext} onClick={incNext}>{inc.i === 2 && inc.applied < inc.info.actions.length ? 'Approve next action' : 'Next'} <ChevronRight size={13} /></button>}
+                      <button type="button" className="app-ghost-btn btn-sm" onClick={resetDemo}><RotateCcw size={13} /> Reset demo</button>
+                    </div>
+                    <div className="tw-bar"><i style={{ width: `${((inc.i + 1) / incSteps) * 100}%` }} /></div>
                   </div>
                 )}
                 <div className="twin-float tr"><StatusChip tone="neutral">{view === '3d' ? <><Box size={11} /> Drag to orbit · scroll to zoom</> : <><MapIcon size={11} /> Plan view</>}</StatusChip></div>
