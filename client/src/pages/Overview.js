@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import FleetMap from '../components/FleetMap';
+import FleetMapGeo, { BASEMAP_CREDIT } from '../components/FleetMapGeo';
 import { ArrowRight, Download, Factory, X } from 'lucide-react';
 import { usePoll } from '../lib/live';
 import { useStudio } from '../lib/studio';
@@ -103,7 +103,7 @@ export default function Overview() {
           <section className="astk-panel is-flush">
             <div className="map-wrap map-panel">
               <div className="map-shell">
-                <FleetMap plants={data.plants} hq={data.hq} ragOf={(p) => markerRag(p, mode)} onPick={setPreview}
+                <FleetMapGeo plants={data.plants} hq={data.hq} ragOf={(p) => markerRag(p, mode)} onPick={setPreview}
                   label={(p) => (mode === 'energy' ? `${p.sec} kWh/t` : mode === 'data' ? `${p.completeness}% complete` : `${p.type === 'integrated' ? 'Integrated' : 'Grinding'} · ${p.health}`)} />
                 <div className="map-title"><div className="map-title-name">Six plants across four states</div><div className="faint small">Click a plant for its live picture</div></div>
                 <div className="map-controls"><Segmented label="Map mode" options={MODES} value={mode} onChange={setMode} /></div>
@@ -116,11 +116,11 @@ export default function Overview() {
                   <div className="lg-row"><i className="lg-dot" style={{ background: t['app-text-faint'] }} /> Integrated plant</div>
                   <div className="lg-row"><i className="lg-dot" style={{ background: t['app-text-faint'], borderRadius: 3, transform: 'rotate(45deg)' }} /> Grinding unit</div>
                   <div className="lg-row"><i className="lg-dot" style={{ background: t['app-accent'], borderRadius: 3 }} /> HQ Hyderabad</div>
-                  <div className="lg-sub">Schematic · not to scale</div>
+                  <div className="lg-sub">Positions approximate</div>
                 </div>
               </div>
             </div>
-            <div className="map-legend-strip"><span className="faint small">Colour shows the worst band among 28-day pass rate, SEC, data completeness, MD and free lime ({mode} mode). Schematic positions, not a survey map.</span></div>
+            <div className="map-legend-strip"><span className="faint small">Colour shows the worst band among 28-day pass rate, SEC, data completeness, MD and free lime ({mode} mode). Basemap {BASEMAP_CREDIT}. Positions approximate.</span></div>
           </section>
 
           <div className="split-wide">
