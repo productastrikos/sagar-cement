@@ -25,7 +25,7 @@ function sectionHeight(s, fudge = 1) {
   const head = 30 * fudge;
   switch (s.type) {
     case 'kpis': return head + Math.ceil(s.items.length / 4) * 74;
-    case 'chart': return head + (s.chart.kind === 'bar' ? Math.max(130, s.chart.rows.length * 26 + 24) : 240) + 8;
+    case 'chart': return head + (s.chart.kind === 'bar' ? Math.max(130, s.chart.rows.length * 26 + 24) + (s.chart.axes?.x ? 18 : 0) : 240) + 8;
     case 'ai': return head + (30 + est(s.body, 95, 19) + (s.bullets || []).reduce((a, b) => a + est(b, 100, 17), 0)) * fudge;
     case 'text': return head + (est(s.body, 105, 19) + 6) * fudge;
     case 'kv': return head + Math.ceil((s.items || []).length) * 22;
@@ -100,9 +100,9 @@ function PaperSection({ s, edit }) {
           ))}
         </div>
       )}
-      {s.type === 'chart' && s.chart.kind === 'trend' && <TrendChart s={s.chart.series} showF={s.chart.series.canForecast} showC fmt={fmtNum(s.chart.dp)} label={s.chart.label || s.title} t={PAPER} width={CHART_W} height={230} />}
-      {s.type === 'chart' && s.chart.kind === 'bar' && <BreakdownChart rows={s.chart.rows} showF fmt={fmtNum(s.chart.dp)} t={PAPER} width={CHART_W} />}
-      {s.type === 'chart' && s.chart.kind === 'series' && <SeriesChart data={s.chart.data} xKey={s.chart.xKey} series={s.chart.series} t={PAPER} fmt={fmtNum(s.chart.dp ?? 1)} width={CHART_W} height={230} stacked={s.chart.stacked} />}
+      {s.type === 'chart' && s.chart.kind === 'trend' && <TrendChart s={s.chart.series} showF={s.chart.series.canForecast} showC fmt={fmtNum(s.chart.dp)} label={s.chart.label || s.title} t={PAPER} width={CHART_W} height={230} xLabel={s.chart.axes?.x} yLabel={s.chart.axes?.y} />}
+      {s.type === 'chart' && s.chart.kind === 'bar' && <BreakdownChart rows={s.chart.rows} showF fmt={fmtNum(s.chart.dp)} t={PAPER} width={CHART_W} xLabel={s.chart.axes?.x} yLabel={s.chart.axes?.y} />}
+      {s.type === 'chart' && s.chart.kind === 'series' && <SeriesChart data={s.chart.data} xKey={s.chart.xKey} series={s.chart.series} t={PAPER} fmt={fmtNum(s.chart.dp ?? 1)} width={CHART_W} height={230} stacked={s.chart.stacked} xLabel={s.chart.axes?.x} yLabel={s.chart.axes?.y} />}
       {s.type === 'table' && (
         <table className="doc-table">
           <thead><tr>{s.cols.map((c) => <th key={c.h} className={c.num ? 'num' : ''}>{c.h}</th>)}</tr></thead>

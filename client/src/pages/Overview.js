@@ -85,8 +85,8 @@ export default function Overview() {
       kpisSection(data.cards),
       tableSection('plants', 'Plant status', ['Plant', 'Type', 'Health', { h: 'Output TPD', num: true }, { h: 'SEC kWh/t', num: true }, { h: 'Green %', num: true }, { h: 'Advisories', num: true }],
         data.plants.map((p) => [p.name, p.type, p.health, num(p.output), p.sec, p.green, p.advisories])),
-      trendSection('sec', 'Electrical SEC — 30 days', data.trend.sec, 1),
-      barSection('dist', 'Cement output by plant (TPD)', data.distribution.map((d) => ({ key: d.key, label: d.label, value: d.output })), 0),
+      trendSection('sec', 'Electrical SEC — 30 days', data.trend.sec, 1, undefined, { y: 'Electrical SEC (kWh/t)' }),
+      barSection('dist', 'Cement output by plant (TPD)', data.distribution.map((d) => ({ key: d.key, label: d.label, value: d.output })), 0, { x: 'Cement output (TPD)', y: 'Plant' }),
     ],
   });
 
@@ -156,12 +156,12 @@ export default function Overview() {
           <div className="grid-2">
             <Panel title="Electrical SEC — 30 days" eyebrow={plant ? PLANT_NAME[plant] : 'Fleet, capacity-weighted'}
               actions={<><Legend items={[{ kind: 'dot', color: t['app-series-1'], label: 'Actual' }, { kind: 'line', dash: 'dotted', color: t['app-chart-ref'], label: 'Previous' }, { kind: 'line', dash: 'dashed', color: t['app-forecast'], label: 'Forecast' }]} />
-                <DownloadIcon label="Download SEC trend" onClick={() => studio.open({ title: 'Electrical SEC — 30 days', filters: plantFilter(plant, PLANT_NAME[plant]), sections: [trendSection('sec', 'Electrical SEC', data.trend.sec, 1)] })} /></>}>
-              <TrendChart s={data.trend.sec} showF showC fmt={fmtNum(1)} label="Electrical SEC" t={t} height={240} refLines={[{ y: 70, label: 'FY27 target 70', tone: 'success' }]} />
+                <DownloadIcon label="Download SEC trend" onClick={() => studio.open({ title: 'Electrical SEC — 30 days', filters: plantFilter(plant, PLANT_NAME[plant]), sections: [trendSection('sec', 'Electrical SEC', data.trend.sec, 1, undefined, { y: 'Electrical SEC (kWh/t)' })] })} /></>}>
+              <TrendChart s={data.trend.sec} showF showC fmt={fmtNum(1)} label="Electrical SEC" yLabel="Electrical SEC (kWh/t)" t={t} height={240} refLines={[{ y: 70, label: 'FY27 target 70', tone: 'success' }]} />
             </Panel>
             <Panel title="Cement output by plant" eyebrow="TPD now · click a bar to filter"
-              actions={<DownloadIcon label="Download output by plant" onClick={() => studio.open({ title: 'Cement output by plant', sections: [barSection('dist', 'Cement output (TPD)', data.distribution.map((d) => ({ key: d.key, label: d.label, value: d.output })), 0)] })} />}>
-              <BreakdownChart rows={data.distribution.map((d) => ({ key: d.key, label: d.label, value: d.output }))} fmt={fmtNum(0)} t={t} onPick={(r) => setPlant(r.key)} />
+              actions={<DownloadIcon label="Download output by plant" onClick={() => studio.open({ title: 'Cement output by plant', sections: [barSection('dist', 'Cement output (TPD)', data.distribution.map((d) => ({ key: d.key, label: d.label, value: d.output })), 0, { x: 'Cement output (TPD)', y: 'Plant' })] })} />}>
+              <BreakdownChart rows={data.distribution.map((d) => ({ key: d.key, label: d.label, value: d.output }))} fmt={fmtNum(0)} t={t} onPick={(r) => setPlant(r.key)} xLabel="Cement output (TPD)" yLabel="Plant" />
             </Panel>
           </div>
         </>}

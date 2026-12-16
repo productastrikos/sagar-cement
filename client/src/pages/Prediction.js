@@ -12,7 +12,7 @@ import { PLANT_NAME, PLANT_OPTIONS, fmtDay, fmtTime } from '../lib/format';
 import { kpisSection, tableSection, seriesSection, plantFilter } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { PageAdvisoryStrip, AdvRow } from '../components/Advisory';
-import { SeriesChart, Legend, fmtNum } from '../components/charts';
+import { SeriesChart, Legend, fmtNum, xAxisLabel, yAxisLabel, xAxisHeight, yAxisWidth } from '../components/charts';
 import { PageHeader, Panel, PageState, FilterBar, PlantSelect, SelectField, StatusChip, DownloadIcon, Callout, SEV_TONE, usePlantParam } from '../components/ui';
 
 const GRADES = ['OPC 53', 'OPC 43', 'PPC', 'PSC', 'CC'];
@@ -33,8 +33,8 @@ function SensorChart({ L, t }) {
       <ResponsiveContainer width="100%" height={200}>
         <ComposedChart data={rows} margin={{ top: 10, right: 8, left: -10, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={t['app-chart-grid']} />
-          <XAxis dataKey="l" tick={tick(t)} axisLine={{ stroke: t['app-border'] }} tickLine={false} minTickGap={24} />
-          <YAxis tick={tick(t)} axisLine={false} tickLine={false} width={40} domain={[0, 'auto']} />
+          <XAxis dataKey="l" tick={tick(t)} axisLine={{ stroke: t['app-border'] }} tickLine={false} minTickGap={24} height={xAxisHeight('Time of day')} label={xAxisLabel(t, 'Time of day')} />
+          <YAxis tick={tick(t)} axisLine={false} tickLine={false} width={yAxisWidth('Free lime, f-CaO (%)', 40)} domain={[0, 'auto']} label={yAxisLabel(t, 'Free lime, f-CaO (%)')} />
           <Tooltip {...tt} formatter={(v) => (Array.isArray(v) ? `${v[0]} – ${v[1]}` : v)} />
           <ReferenceLine y={1.5} stroke={t['app-warning']} strokeDasharray="4 3" strokeWidth={1.25} label={{ value: '1.5% limit', position: 'insideTopRight', fill: t['app-warning'], fontSize: 9, fontFamily: 'Lato', fontWeight: 700 }} />
           <ReferenceLine y={0.5} stroke={t['app-text-faint']} strokeDasharray="4 3" />
@@ -114,7 +114,7 @@ export default function Prediction() {
       kpisSection(data.cards),
       tableSection('open', 'Open batches — 28-day forecast', ['Batch', 'Plant', 'Grade', { h: '3-day', num: true }, { h: '7-day', num: true }, { h: 'Forecast 28-day', num: true }, { h: 'BIS min', num: true }, 'Status'],
         data.open.map((b) => [b.id, b.plantName, b.grade, b.s3 ?? '—', b.s7 ?? '—', b.p28, b.bisMin, b.atRisk ? 'At risk' : 'OK'])),
-      seriesSection('bt', `Forecaster backtest — MAE ${bt.mae} · RMSE ${bt.rmse} MPa`, btRows, 'd', [{ key: 'actual', name: 'Measured', colorKey: 'app-series-1' }, { key: 'predicted', name: 'Forecast', colorKey: 'app-forecast', dash: '5 4' }], 1),
+      seriesSection('bt', `Forecaster backtest — MAE ${bt.mae} · RMSE ${bt.rmse} MPa`, btRows, 'd', [{ key: 'actual', name: 'Measured', colorKey: 'app-series-1' }, { key: 'predicted', name: 'Forecast', colorKey: 'app-forecast', dash: '5 4' }], 1, false, { x: 'Date', y: '28-day strength (MPa)' }),
       tableSection('give', 'Strength giveaway by grade', ['Grade', 'Standard', { h: 'BIS min', num: true }, { h: 'Target', num: true }, { h: 'Mean 28-day', num: true }, { h: 'σ', num: true }, { h: 'Giveaway', num: true }], data.giveaway.map((g) => [g.grade, g.standard, g.bisMin, g.target, g.mean, g.sigma, g.giveaway])),
       tableSection('bis', 'BIS specification limits', ['Grade', 'Standard', { h: '3d', num: true }, { h: '7d', num: true }, { h: '28d', num: true }, { h: 'Blaine min', num: true }, { h: 'SO₃ max', num: true }, { h: 'MgO max', num: true }], data.bis.map((b) => [b.grade, b.standard, b.s3, b.s7, b.s28max ? `${b.s28}–${b.s28max}` : b.s28, b.blaineMin, b.so3Max, b.mgoMax])),
     ],
@@ -169,7 +169,7 @@ export default function Prediction() {
                 <div className="stat"><div className="stat-label">Bias</div><div className="stat-value">{bt.bias}</div><div className="stat-sub">MPa</div></div>
                 <div className="stat"><div className="stat-label">R²</div><div className="stat-value">{bt.r2}</div><div className="stat-sub">n = {bt.n}</div></div>
               </div>
-              <SeriesChart data={btRows} xKey="d" series={[{ key: 'actual', name: 'Measured', colorKey: 'app-series-1' }, { key: 'predicted', name: 'Forecast', colorKey: 'app-forecast', dash: '5 4' }]} t={t} fmt={fmtNum(1)} height={180} />
+              <SeriesChart data={btRows} xKey="d" series={[{ key: 'actual', name: 'Measured', colorKey: 'app-series-1' }, { key: 'predicted', name: 'Forecast', colorKey: 'app-forecast', dash: '5 4' }]} t={t} fmt={fmtNum(1)} height={180} xLabel="Date" yLabel="28-day strength (MPa)" />
               <p className="faint small">{bt.method} Published plant studies report 0.8–1.15 MPa on the same basis.</p>
             </Panel>
           </div>

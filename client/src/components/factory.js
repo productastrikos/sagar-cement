@@ -77,7 +77,7 @@ export function LevelBar({ pct, tone }) {
 /** A KPI trend from the drawer engine, shown inline on a page. */
 export function KpiTrend({ series, label, unit, dp = 1, t, height = 200 }) {
   if (!series) return null;
-  return <TrendChart s={series} showF showC={false} fmt={fmtNum(dp)} label={`${label}${unit ? ` (${unit})` : ''}`} t={t} height={height} />;
+  return <TrendChart s={series} showF showC={false} fmt={fmtNum(dp)} label={`${label}${unit ? ` (${unit})` : ''}`} yLabel={`${label}${unit ? ` (${unit})` : ''}`} t={t} height={height} />;
 }
 
 /** Domain tile used by the command centre and the utilities hub. */

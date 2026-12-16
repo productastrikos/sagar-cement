@@ -53,7 +53,7 @@ export default function Lab() {
       kpisSection(data.cards),
       tableSection('inst', 'Instruments', ['Instrument', 'Protocol', 'Path', 'State', { h: 'Samples', num: true }, { h: 'CRM drift %', num: true }], data.instruments.map((i) => [i.name, i.protocol, i.adapter, i.state, i.count, i.crm])),
       tableSection('cross', 'Cross-belt vs XRF raw-meal CaO', ['Plant', { h: 'Cross-belt %', num: true }, { h: 'XRF %', num: true }, { h: 'Residual', num: true }, 'Flag'], data.cross.map((c) => [c.plantName, c.crossBelt, c.xrf, c.residual, c.flag ? 'Above 0.40%' : 'OK'])),
-      barSection('crm', 'Calibration drift (% of ASTM C114 tolerance)', crmRows, 0),
+      barSection('crm', 'Calibration drift (% of ASTM C114 tolerance)', crmRows, 0, { x: 'Drift (% of ASTM C114 tolerance)', y: 'Plant · instrument' }),
       sampleTable(),
     ],
   });
@@ -105,8 +105,8 @@ export default function Lab() {
               <div className="panel-pad"><Callout tone="advisory" title="Why this matters">A sustained residual above +0.40% means the lab XRF reads CaO low while the true mix is over-limed — the raw-mix controller will chase a phantom. It is the first signal in research scenario 1.</Callout></div>
             </Panel>
             <Panel title="Calibration drift" eyebrow="Worst instruments · % of ASTM C114 tolerance"
-              actions={<DownloadIcon label="Download calibration drift" onClick={() => studio.open({ title: 'Calibration drift', filters: plantFilter(plant, PLANT_NAME[plant]), sections: [barSection('crm', 'Calibration drift', crmRows, 0)] })} />}>
-              <BreakdownChart rows={crmRows} fmt={fmtNum(0)} t={t} catWidth={170} />
+              actions={<DownloadIcon label="Download calibration drift" onClick={() => studio.open({ title: 'Calibration drift', filters: plantFilter(plant, PLANT_NAME[plant]), sections: [barSection('crm', 'Calibration drift', crmRows, 0, { x: 'Drift (% of ASTM C114 tolerance)', y: 'Plant · instrument' })] })} />}>
+              <BreakdownChart rows={crmRows} fmt={fmtNum(0)} t={t} catWidth={170} xLabel="Drift (% of ASTM C114 tolerance)" yLabel="Plant · instrument" />
               <p className="faint small">Bars turn amber above 50% and red above 80% (recalibrate).</p>
             </Panel>
           </div>

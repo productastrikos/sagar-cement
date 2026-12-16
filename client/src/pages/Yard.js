@@ -47,7 +47,7 @@ export default function Yard() {
           <div className="split-wide">
             <Panel eyebrow={`${num(data.dispatchedT)} t dispatched so far · plan ${num(data.planT)} t to this hour`} title="Dispatch today vs plan"
               actions={<Legend items={[{ kind: 'dot', color: t['app-text-faint'], label: 'Plan' }, { kind: 'dot', color: t['app-series-1'], label: 'Dispatched' }]} />}>
-              <SeriesChart data={data.hourly} xKey="h" series={[{ key: 'plan', name: 'Plan', type: 'bar', colorKey: 'app-text-faint' }, { key: 'actual', name: 'Dispatched', type: 'bar', colorKey: 'app-series-1' }]} t={t} fmt={fmtNum(0)} height={240} />
+              <SeriesChart data={data.hourly} xKey="h" series={[{ key: 'plan', name: 'Plan', type: 'bar', colorKey: 'app-text-faint' }, { key: 'actual', name: 'Dispatched', type: 'bar', colorKey: 'app-series-1' }]} t={t} fmt={fmtNum(0)} height={240} xLabel="Hour of day (IST)" yLabel="Cement dispatched (t per hour)" />
             </Panel>
             <Panel eyebrow={`${data.queue} waiting · detention ₹${data.detentionLakh} lakh/day`} title="Dispatch queue at Gate 2">
               {data.trucks.length ? (

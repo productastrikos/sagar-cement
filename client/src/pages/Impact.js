@@ -64,7 +64,7 @@ export default function Impact() {
       tableSection('plants', 'By plant (₹ lakh a month, estimated)', ['Plant', { h: 'Open', num: true }, { h: 'Approved', num: true }, { h: 'Found', num: true }, { h: '₹/t found', num: true }, { h: '₹/t approved', num: true }, { h: 'Cement TPD', num: true }],
         [...data.plants.map((p) => [p.plantName, lakh(p.openLakh), lakh(p.approvedLakh), lakh(p.totalLakh), p.perTFound, p.perTApproved, num(p.cementTpd)]),
           ['Fleet', lakh(data.fleet.openLakh), lakh(data.fleet.approvedLakh), lakh(data.fleet.totalLakh), data.fleet.perTFound, data.fleet.perTApproved, num(data.fleet.cementTpd)]]),
-      barSection('domains', 'Found by domain (₹ lakh a month, estimated)', data.domains.map((d) => ({ key: d.key, label: d.label, value: d.totalLakh })), 1),
+      barSection('domains', 'Found by domain (₹ lakh a month, estimated)', data.domains.map((d) => ({ key: d.key, label: d.label, value: d.totalLakh })), 1, { x: '₹ lakh per month (estimated)', y: 'Domain' }),
       tableSection('engines', 'By model / engine (₹ lakh a month, estimated)', ['Engine', { h: 'Advisories', num: true }, { h: 'Open', num: true }, { h: 'Approved', num: true }],
         data.engines.map((e) => [e.engine, e.n, lakh(e.openLakh), lakh(e.approvedLakh)])),
       tableSection('applied', 'Approved actions', ['Advisory', 'Plant', 'Domain', 'Engine', { h: '₹ lakh (est.)', num: true }, 'Applied'], data.applied.map((a) => [a.title, a.plantName, a.domain, a.engine, `${lakh(a.approvedLakh)}${a.oneOff ? ' one-off' : '/mo'}`, fmtAgo(a.appliedAt)])),

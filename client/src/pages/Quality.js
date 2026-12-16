@@ -10,8 +10,10 @@ import { PLANT_NAME, fmtDay, fmtTime } from '../lib/format';
 import { kpisSection, tableSection, seriesSection, textSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { PageAdvisoryStrip } from '../components/Advisory';
-import { SeriesChart, fmtNum } from '../components/charts';
+import { SeriesChart, fmtNum, xAxisLabel, yAxisLabel, xAxisHeight, yAxisWidth } from '../components/charts';
 import { PageHeader, Panel, PageState, FilterBar, PlantSelect, SelectField, Segmented, DownloadIcon, Callout, usePlantParam } from '../components/ui';
+
+const Y_SCATTER = '28-day strength vs grade mean (MPa)';
 
 function Scatterplot({ points, t, xLabel, color }) {
   const tt = tooltipStyle(t);
@@ -19,8 +21,8 @@ function Scatterplot({ points, t, xLabel, color }) {
     <ResponsiveContainer width="100%" height={260}>
       <ScatterChart margin={{ top: 10, right: 10, left: -6, bottom: 4 }}>
         <CartesianGrid stroke={t['app-chart-grid']} />
-        <XAxis type="number" dataKey="x" name={xLabel} tick={tick(t)} domain={['auto', 'auto']} axisLine={{ stroke: t['app-border'] }} tickLine={false} />
-        <YAxis type="number" dataKey="y" name="28-day vs grade mean" tick={tick(t)} axisLine={false} tickLine={false} width={44} />
+        <XAxis type="number" dataKey="x" name={xLabel} tick={tick(t)} domain={['auto', 'auto']} axisLine={{ stroke: t['app-border'] }} tickLine={false} height={xAxisHeight(xLabel)} label={xAxisLabel(t, xLabel)} />
+        <YAxis type="number" dataKey="y" name="28-day vs grade mean" tick={tick(t)} axisLine={false} tickLine={false} width={yAxisWidth(Y_SCATTER, 44)} label={yAxisLabel(t, Y_SCATTER)} />
         <ReferenceLine y={0} stroke={t['app-text-faint']} strokeDasharray="2 3" />
         <Tooltip {...tt} cursor={{ strokeDasharray: '3 3' }} formatter={(v) => Number(v).toFixed(2)} />
         <Scatter data={points} fill={color} fillOpacity={0.7} isAnimationActive={false} />
@@ -48,7 +50,7 @@ export default function Quality() {
       kpisSection(data.cards),
       textSection('finding', 'Finding', `Clinker alite (C₃S) explains 28-day strength with r = ${sc.rAligned} when each result is joined to the clinker that actually went into the batch (genealogy, residence-time aligned). Joined naively on the day the 28-day result arrived, the same data gives r = ${sc.rNaive}. Free lime: r = ${sc.rFcao}. n = ${sc.n} batches.`),
       tableSection('matrix', 'Driver matrix (Pearson r)', ['Parameter', { h: 'vs 28-day strength', num: true }, { h: 'vs mill kWh/t', num: true }], data.matrix.map((m) => [m.label, m.s28, m.millSec])),
-      seriesSection('chain', 'Residence-time chain (grinding date)', chain, 'd', [{ key: 'c3s', name: 'Clinker C₃S %', colorKey: 'app-series-1' }, { key: 'lsf', name: 'Kiln feed LSF', colorKey: 'app-teal' }], 1),
+      seriesSection('chain', 'Residence-time chain (grinding date)', chain, 'd', [{ key: 'c3s', name: 'Clinker C₃S %', colorKey: 'app-series-1' }, { key: 'lsf', name: 'Kiln feed LSF', colorKey: 'app-teal' }], 1, false, { x: 'Grinding date', y: 'Clinker C₃S (%) and kiln-feed LSF' }),
     ],
   });
 
@@ -75,7 +77,7 @@ export default function Quality() {
                 <div className="stat"><div className="stat-label">Naive join</div><div className="stat-value tone-danger">r = {sc.rNaive}</div><div className="stat-sub">timestamp of the 28-day result</div></div>
                 <div className="stat"><div className="stat-label">Batches</div><div className="stat-value">{sc.n}</div><div className="stat-sub">{grade || 'all grades'} · 200 days</div></div>
               </div>
-              <Scatterplot points={aligned ? sc.aligned : sc.naive} t={t} xLabel="C₃S %" color={aligned ? t['app-series-1'] : t['app-text-faint']} />
+              <Scatterplot points={aligned ? sc.aligned : sc.naive} t={t} xLabel="Clinker alite C₃S (%)" color={aligned ? t['app-series-1'] : t['app-text-faint']} />
             </Panel>
             <div className="stack">
               <Callout tone="advisory" title="Why the join matters">
@@ -84,7 +86,7 @@ export default function Quality() {
                 cement (1–3 days, or 7–14 by rail) → result anchored on the grinding date.
               </Callout>
               <Panel title="Free lime vs 28-day strength" eyebrow={`Aligned · r = ${sc.rFcao}`}>
-                <Scatterplot points={sc.fcaoAligned} t={t} xLabel="Free lime %" color={t['app-teal']} />
+                <Scatterplot points={sc.fcaoAligned} t={t} xLabel="Clinker free lime (%)" color={t['app-teal']} />
               </Panel>
             </div>
           </div>
@@ -108,10 +110,10 @@ export default function Quality() {
               <div className="panel-pad faint small">Alite raises strength; free lime and belite lower it. Dense, heavy clinker (litre weight) costs mill power.</div>
             </Panel>
             <Panel title="Residence-time chain" eyebrow="Upstream signals lined up on grinding date · last 60 days">
-              {[['lsf', 'Kiln feed LSF', 'app-teal', 1], ['fcao', 'Clinker free lime %', 'app-warning', 2], ['c3s', 'Clinker alite C₃S %', 'app-series-1', 1], ['s28', '28-day vs grade mean (MPa)', 'app-info', 1]].map(([k, label, color, dp]) => (
+              {[['lsf', 'Kiln feed LSF', 'app-teal', 1, 'LSF (index)'], ['fcao', 'Clinker free lime %', 'app-warning', 2, 'Free lime (%)'], ['c3s', 'Clinker alite C₃S %', 'app-series-1', 1, 'C₃S (%)'], ['s28', '28-day vs grade mean (MPa)', 'app-info', 1, 'Strength (MPa)']].map(([k, label, color, dp, yl]) => (
                 <div key={k}>
                   <div className="faint small" style={{ fontWeight: 700 }}>{label}</div>
-                  <SeriesChart data={chain} xKey="d" series={[{ key: k, name: label, colorKey: color }]} t={t} fmt={fmtNum(dp)} height={78} />
+                  <SeriesChart data={chain} xKey="d" series={[{ key: k, name: label, colorKey: color }]} t={t} fmt={fmtNum(dp)} height={116} yLabel={yl} xLabel="Grinding date" />
                 </div>
               ))}
             </Panel>
@@ -121,7 +123,7 @@ export default function Quality() {
               {data.lines.map((L) => (
                 <div key={L.id}>
                   <div className="row between"><b style={{ fontSize: 12.5 }}>{L.name}</b>{L.paused && <span className="status-chip status-chip-warning">Paused by data health</span>}</div>
-                  <SeriesChart data={L.est.map((p) => ({ t: fmtTime(new Date(p.t).toISOString()), v: p.v }))} xKey="t" series={[{ key: 'v', name: 'f-CaO %', colorKey: 'app-series-1' }]} t={t} fmt={fmtNum(2)} height={150} />
+                  <SeriesChart data={L.est.map((p) => ({ t: fmtTime(new Date(p.t).toISOString()), v: p.v }))} xKey="t" series={[{ key: 'v', name: 'f-CaO %', colorKey: 'app-series-1' }]} t={t} fmt={fmtNum(2)} height={150} xLabel="Time of day" yLabel="Free lime, f-CaO (%)" />
                 </div>
               ))}
             </div>

@@ -74,7 +74,7 @@ export default function Field() {
     sections: [
       kpisSection(data.cards),
       ...(data.cameras.length ? [tableSection('cams', 'Camera features', ['Camera', 'Feature', { h: 'Value', num: true }, 'Unit', 'Status'], data.cameras.map((c) => [c.name, c.feature, c.value, c.unit, c.status]))] : []),
-      ...(data.shell.length ? [seriesSection('shell', 'Kiln shell temperature profile', data.shell, 'pos', [{ key: 'temp', name: 'Shell °C', colorKey: 'app-series-1' }, { key: 'baseline', name: 'Baseline °C', colorKey: 'app-chart-ref', dash: '2 3' }], 0)] : []),
+      ...(data.shell.length ? [seriesSection('shell', 'Kiln shell temperature profile', data.shell, 'pos', [{ key: 'temp', name: 'Shell °C', colorKey: 'app-series-1' }, { key: 'baseline', name: 'Baseline °C', colorKey: 'app-chart-ref', dash: '2 3' }], 0, false, { x: 'Distance from feed end (m)', y: 'Shell temperature (°C)' })] : []),
       ...data.sections.map((s, i) => tableSection(`sec-${i}`, s.name, ['Tag', 'Signal', { h: 'Value', num: true }, 'Unit', 'Normal range', 'Status'], s.tags.map((g) => [g.code, g.label, g.value, g.unit, `${g.lo} – ${g.hi}`, g.status]))),
     ],
   });
@@ -113,11 +113,11 @@ export default function Field() {
             <div className="grid-2">
               <Panel title="Kiln shell temperature" eyebrow="Scanner profile along the kiln (m from feed end)"
                 actions={<><Legend items={[{ kind: 'line', color: t['app-series-1'], label: 'Shell' }, { kind: 'line', dash: 'dotted', color: t['app-chart-ref'], label: 'Baseline' }]} />
-                  <DownloadIcon label="Download shell profile" onClick={() => studio.open({ title: 'Kiln shell temperature profile', filters: [{ k: 'Plant', v: data.plantName }], sections: [seriesSection('shell', 'Shell profile', data.shell, 'pos', [{ key: 'temp', name: 'Shell °C', colorKey: 'app-series-1' }, { key: 'baseline', name: 'Baseline °C', colorKey: 'app-chart-ref', dash: '2 3' }], 0)] })} /></>}>
-                <SeriesChart data={data.shell} xKey="pos" series={[{ key: 'temp', name: 'Shell °C', colorKey: 'app-series-1' }, { key: 'baseline', name: 'Baseline °C', colorKey: 'app-chart-ref', dash: '2 3', width: 1.5 }]} t={t} fmt={fmtNum(0)} height={240} />
+                  <DownloadIcon label="Download shell profile" onClick={() => studio.open({ title: 'Kiln shell temperature profile', filters: [{ k: 'Plant', v: data.plantName }], sections: [seriesSection('shell', 'Shell profile', data.shell, 'pos', [{ key: 'temp', name: 'Shell °C', colorKey: 'app-series-1' }, { key: 'baseline', name: 'Baseline °C', colorKey: 'app-chart-ref', dash: '2 3' }], 0, false, { x: 'Distance from feed end (m)', y: 'Shell temperature (°C)' })] })} /></>}>
+                <SeriesChart data={data.shell} xKey="pos" series={[{ key: 'temp', name: 'Shell °C', colorKey: 'app-series-1' }, { key: 'baseline', name: 'Baseline °C', colorKey: 'app-chart-ref', dash: '2 3', width: 1.5 }]} t={t} fmt={fmtNum(0)} height={240} xLabel="Distance from feed end (m)" yLabel="Shell temperature (°C)" />
               </Panel>
               <Panel title="Free-lime soft sensor" eyebrow={`1-minute estimate · last 90 minutes${data.softSensor?.paused ? ' · PAUSED by data health' : ''}`}>
-                <SeriesChart data={sensor} xKey="t" series={[{ key: 'est', name: 'f-CaO %', colorKey: 'app-series-1' }]} t={t} fmt={fmtNum(2)} height={240} />
+                <SeriesChart data={sensor} xKey="t" series={[{ key: 'est', name: 'f-CaO %', colorKey: 'app-series-1' }]} t={t} fmt={fmtNum(2)} height={240} xLabel="Time of day" yLabel="Free lime, f-CaO (%)" />
                 <p className="faint small">Band 0.5–1.5%. Lab XRD confirms hourly; see Predict &amp; optimise for the 45-minute forecast.</p>
               </Panel>
             </div>

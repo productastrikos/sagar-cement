@@ -9,7 +9,7 @@ import { useTokens, tick, catTick, tooltipStyle } from '../lib/tokens';
 import { kpisSection, tableSection, trendSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { PageAdvisoryStrip } from '../components/Advisory';
-import { TrendChart, fmtNum } from '../components/charts';
+import { TrendChart, fmtNum, xAxisLabel, yAxisLabel, xAxisHeight, yAxisWidth } from '../components/charts';
 import { PageHeader, Panel, PageState, FilterBar, PlantSelect, Stat, DownloadIcon, Callout, usePlantParam } from '../components/ui';
 
 function Waterfall({ heat, t }) {
@@ -19,11 +19,11 @@ function Waterfall({ heat, t }) {
   const tt = tooltipStyle(t);
   return (
     <div role="img" aria-label={`Kiln heat balance: ${heat.shc} kcal/kg clinker`}>
-      <ResponsiveContainer width="100%" height={Math.max(220, rows.length * 34)}>
+      <ResponsiveContainer width="100%" height={Math.max(220, rows.length * 34) + 18}>
         <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 30, left: 0, bottom: 0 }} barCategoryGap="24%">
           <CartesianGrid horizontal={false} stroke={t['app-chart-grid']} />
-          <XAxis type="number" tick={tick(t)} axisLine={false} tickLine={false} domain={[0, Math.ceil((heat.shc + 20) / 50) * 50]} />
-          <YAxis type="category" dataKey="key" width={190} tick={catTick(t)} axisLine={false} tickLine={false} />
+          <XAxis type="number" tick={tick(t)} axisLine={false} tickLine={false} domain={[0, Math.ceil((heat.shc + 20) / 50) * 50]} height={xAxisHeight('Heat (kcal/kg clinker)')} label={xAxisLabel(t, 'Heat (kcal/kg clinker)')} />
+          <YAxis type="category" dataKey="key" width={yAxisWidth('Heat-balance item', 190)} tick={catTick(t)} axisLine={false} tickLine={false} label={yAxisLabel(t, 'Heat-balance item')} />
           <Tooltip {...tt} formatter={(v, n) => (n === 'base' ? null : `${v} kcal/kg`)} cursor={{ fill: t['app-accent'], fillOpacity: 0.05 }} />
           <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} />
           <Bar dataKey="value" stackId="w" radius={[0, 4, 4, 0]} maxBarSize={16} isAnimationActive={false}>
@@ -48,7 +48,7 @@ export default function Efficiency() {
     sections: [
       kpisSection(data.cards), secTable(),
       ...(data.heat ? [tableSection('heat', `Kiln heat balance — ${data.heat.shc} kcal/kg clinker`, ['Stream', { h: 'kcal/kg', num: true }], data.heat.parts.map((p) => [p.key, p.value]))] : []),
-      ...(data.falseAir ? [trendSection('fa', 'Preheater false air — 24 hours', data.falseAir.series, 1)] : []),
+      ...(data.falseAir ? [trendSection('fa', 'Preheater false air — 24 hours', data.falseAir.series, 1, undefined, { y: 'Preheater false air (ΔO₂, %)' })] : []),
       tableSection('grind', 'Over-grinding monitor', ['Grade', { h: 'Blaine m²/kg', num: true }, { h: 'Mill kWh/t', num: true }], data.grind.slice(0, 120).map((g) => [g.grade, g.x, g.y])),
     ],
   });
@@ -102,7 +102,7 @@ export default function Efficiency() {
                   <Stat label="Now" value={`${data.falseAir.current}%`} sub="normal ≤ 5%" tone={data.falseAir.current > 10 ? 'danger' : data.falseAir.current > 5 ? 'warning' : 'success'} />
                   <Stat label="Cost above 5%" value={`₹${data.falseAir.costLakhDay}L`} sub="per day in fuel (≈ 3 kcal/kg per 1%)" />
                 </div>
-                <TrendChart s={data.falseAir.series} showF showC fmt={fmtNum(1)} label="False air" t={t} height={180} refLines={[{ y: 5, label: '5% normal', tone: 'warning' }]} />
+                <TrendChart s={data.falseAir.series} showF showC fmt={fmtNum(1)} label="False air" yLabel="Preheater false air (ΔO₂, %)" t={t} height={180} refLines={[{ y: 5, label: '5% normal', tone: 'warning' }]} />
               </Panel>
             </div>
           )}
@@ -110,8 +110,8 @@ export default function Efficiency() {
             <ResponsiveContainer width="100%" height={250}>
               <ScatterChart margin={{ top: 10, right: 10, left: -6, bottom: 4 }}>
                 <CartesianGrid stroke={t['app-chart-grid']} />
-                <XAxis type="number" dataKey="x" name="Blaine m²/kg" tick={tick(t)} domain={['auto', 'auto']} axisLine={{ stroke: t['app-border'] }} tickLine={false} />
-                <YAxis type="number" dataKey="y" name="Mill kWh/t" tick={tick(t)} axisLine={false} tickLine={false} width={44} domain={['auto', 'auto']} />
+                <XAxis type="number" dataKey="x" name="Blaine m²/kg" tick={tick(t)} domain={['auto', 'auto']} axisLine={{ stroke: t['app-border'] }} tickLine={false} height={xAxisHeight('Cement fineness, Blaine (m²/kg)')} label={xAxisLabel(t, 'Cement fineness, Blaine (m²/kg)')} />
+                <YAxis type="number" dataKey="y" name="Mill kWh/t" tick={tick(t)} axisLine={false} tickLine={false} width={yAxisWidth('Mill energy (kWh/t)', 44)} domain={['auto', 'auto']} label={yAxisLabel(t, 'Mill energy (kWh/t)')} />
                 <Tooltip {...tt} cursor={{ strokeDasharray: '3 3' }} />
                 <Scatter data={data.grind} fill={t['app-series-1']} fillOpacity={0.65} isAnimationActive={false} />
               </ScatterChart>

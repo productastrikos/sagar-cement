@@ -204,7 +204,7 @@ export default function KpiDrawer({ k, onClose }) {
                   ...(showF && canF ? [{ kind: 'line', dash: 'dashed', color: t['app-forecast'], label: 'Forecast' }] : []),
                 ]} />
               </div>
-              <TrendChart s={data.series} showF={showF && canF} showC={showC} fmt={fmt} label={k.label} t={t} />
+              <TrendChart s={data.series} showF={showF && canF} showC={showC} fmt={fmt} label={k.label} yLabel={`${k.label}${unit ? ` (${unit})` : ''}`} t={t} />
               {!canF && <p className="kpi-note">Not enough history to forecast.</p>}
             </section>
 
@@ -233,7 +233,7 @@ export default function KpiDrawer({ k, onClose }) {
                 <Segmented label="Breakdown dimension" options={data.model.dims.map((d) => ({ value: d, label: data.dimensions[d].label }))} value={data.breakdown.dim} onChange={setDim} />
               </div>
               {data.breakdown.rows.length ? (
-                <BreakdownChart rows={data.breakdown.rows} showF={showF && canF} fmt={fmt} t={t} onPick={(r) => r.href && go(r.href)} />
+                <BreakdownChart rows={data.breakdown.rows} showF={showF && canF} fmt={fmt} t={t} onPick={(r) => r.href && go(r.href)} xLabel={`${k.label}${unit ? ` (${unit})` : ''}`} yLabel={data.dimensions[data.breakdown.dim]?.label} />
               ) : <p className="kpi-note">No breakdown for these filters.</p>}
             </section>
 

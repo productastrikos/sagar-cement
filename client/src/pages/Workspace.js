@@ -33,12 +33,12 @@ const SEED = () => ({
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && v.dashboards?.length ? v : SEED(); } catch { return SEED(); } };
 const WIDTHS = [{ value: 3, label: 'S' }, { value: 4, label: 'M' }, { value: 6, label: 'L' }, { value: 12, label: 'Full' }];
 
-function TrendWidget({ kpi, plant, t }) {
+function TrendWidget({ kpi, label, plant, t }) {
   const { data } = usePoll(`/kpi/${kpi}`, { tf: '24H', plant }, 15000);
   if (!data) return <div className="app-skeleton" style={{ height: 180, borderRadius: 10 }} />;
   return <>
     <div className="row between"><span className="ent-big">{data.hero.display}<small>{data.unit ? ` ${data.unit}` : ''}</small></span><span className={`kpi-rag-dot rag-${data.hero.rag}`} /></div>
-    <TrendChart s={data.series} showF showC={false} fmt={fmtNum(data.dp ?? 1)} label={data.label} t={t} height={170} />
+    <TrendChart s={data.series} showF showC={false} fmt={fmtNum(data.dp ?? 1)} label={label} yLabel={`${label}${data.model?.unit ? ` (${data.model.unit})` : ''}`} t={t} height={170} />
   </>;
 }
 
@@ -182,7 +182,7 @@ export default function Workspace() {
                     </>}
                   </div>
                 )}
-                {w.type === 'trend' ? <TrendWidget kpi={w.kpi} plant={dash.plant} t={t} />
+                {w.type === 'trend' ? <TrendWidget kpi={w.kpi} label={label(w.kpi)} plant={dash.plant} t={t} />
                   : c ? <KpiCard c={c} /> : cardsData ? <div className="faint small">Not available for {PLANT_NAME[dash.plant] || 'this selection'} (kiln-only KPI).</div> : <div className="app-skeleton" style={{ height: 100, borderRadius: 12 }} />}
               </div>
             );

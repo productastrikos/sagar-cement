@@ -33,7 +33,7 @@ export default function Security() {
     title: 'Security & access', subtitle: `${data.plantName} · camera health and edge-AI events`, filters: [{ k: 'Plant', v: data.plantName }],
     sections: [
       kpisSection(data.cards),
-      barSection('rules', 'Edge-AI events by rule (24 h)', data.byRule.map((r) => ({ key: r.key, label: r.label, value: r.count })), 0),
+      barSection('rules', 'Edge-AI events by rule (24 h)', data.byRule.map((r) => ({ key: r.key, label: r.label, value: r.count })), 0, { x: 'Events (last 24 h)', y: 'Rule' }),
       tableSection('zones', 'Camera zones', ['Zone', { h: 'Cameras', num: true }, { h: 'Online', num: true }, { h: 'Events 24 h', num: true }], data.zones.map((z) => [z.zone, z.cams, z.online, z.events])),
       tableSection('events', 'Recent events', ['Event', 'Rule', 'Zone', 'Camera', { h: 'Confidence', num: true }, 'State'], data.events.slice(0, 30).map((e) => [e.id, e.rule, e.zone, e.cam, e.conf, e.state])),
       textSection('privacy', 'Privacy', data.privacy), textSection('note', 'About this data', data.estimated),
@@ -63,7 +63,7 @@ export default function Security() {
               </div>
             </Panel>
             <Panel eyebrow="Last 24 hours" title="Events by rule">
-              <BreakdownChart rows={data.byRule.map((r) => ({ key: r.key, label: r.label, value: r.count, tone: r.key === 'intrusion' && r.count ? 'danger' : undefined }))} fmt={fmtNum(0)} t={t} catWidth={190} />
+              <BreakdownChart rows={data.byRule.map((r) => ({ key: r.key, label: r.label, value: r.count, tone: r.key === 'intrusion' && r.count ? 'danger' : undefined }))} fmt={fmtNum(0)} t={t} catWidth={190} xLabel="Events (last 24 h)" yLabel="Rule" />
             </Panel>
           </div>
           <Panel eyebrow={`${data.cameras.filter((c) => c.state !== 'offline').length} of ${data.cameras.length} streaming`} title="Camera estate">

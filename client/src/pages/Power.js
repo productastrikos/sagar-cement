@@ -12,7 +12,7 @@ import { num } from '../lib/format';
 import { kpisSection, tableSection, seriesSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { PageAdvisoryStrip, AdvRow } from '../components/Advisory';
-import { Legend } from '../components/charts';
+import { Legend, xAxisLabel, yAxisLabel, xAxisHeight, yAxisWidth } from '../components/charts';
 import { PageHeader, Panel, PageState, FilterBar, PlantSelect, StatusChip, DownloadIcon, Callout, KV, usePlantParam } from '../components/ui';
 
 function SLD({ sld, plantName }) {
@@ -59,6 +59,9 @@ function SLD({ sld, plantName }) {
   );
 }
 
+const MD_X = 'Time relative to now (minutes)';
+const MD_Y = '15-minute MD (% of contract demand)';
+
 function MdChart({ md, t }) {
   const rows = [
     ...md.samples.map((v, i) => ({ l: i === md.samples.length - 1 ? 'now' : `−${((md.samples.length - 1 - i) * 30 / 60).toFixed(1)}m`, actual: v })),
@@ -71,8 +74,8 @@ function MdChart({ md, t }) {
       <ResponsiveContainer width="100%" height={230}>
         <ComposedChart data={rows} margin={{ top: 12, right: 10, left: -8, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={t['app-chart-grid']} />
-          <XAxis dataKey="l" tick={tick(t)} axisLine={{ stroke: t['app-border'] }} tickLine={false} minTickGap={20} />
-          <YAxis tick={tick(t)} axisLine={false} tickLine={false} width={44} domain={[40, (dataMax) => Math.max(130, Math.ceil(dataMax + 5))]} tickFormatter={(v) => `${v}%`} />
+          <XAxis dataKey="l" tick={tick(t)} axisLine={{ stroke: t['app-border'] }} tickLine={false} minTickGap={20} height={xAxisHeight(MD_X)} label={xAxisLabel(t, MD_X)} />
+          <YAxis tick={tick(t)} axisLine={false} tickLine={false} width={yAxisWidth(MD_Y, 44)} label={yAxisLabel(t, MD_Y)} domain={[40, (dataMax) => Math.max(130, Math.ceil(dataMax + 5))]} tickFormatter={(v) => `${v}%`} />
           <Tooltip {...tt} formatter={(v) => `${v}% CMD`} />
           <ReferenceLine y={95} stroke={t['app-warning']} strokeDasharray="4 3" strokeWidth={1.25} label={{ value: '95% warn', position: 'insideTopRight', fill: t['app-warning'], fontSize: 9, fontFamily: 'Lato', fontWeight: 700 }} />
           <ReferenceLine y={100} stroke={t['app-danger']} strokeDasharray="4 3" strokeWidth={1.25} label={{ value: '100% CMD', position: 'insideTopRight', fill: t['app-danger'], fontSize: 9, fontFamily: 'Lato', fontWeight: 700 }} />
@@ -105,7 +108,7 @@ export default function Power() {
     title: `Power automation · ${data.plantName}`, subtitle: `${data.regulator} · ${data.category}`, filters: [{ k: 'Plant', v: data.plantName }, { k: 'ToD slot', v: `${data.tariff.slot} ₹${data.tariff.rate}/${data.tariff.unit}` }],
     sections: [
       kpisSection(data.cards),
-      seriesSection('md', `15-minute MD — projected ${data.md.projected}% of ${num(data.md.cmdKva)} kVA`, [...data.md.samples.map((v, i) => ({ s: `−${data.md.samples.length - 1 - i}`, live: v })), ...data.md.forecast.map((v, i) => ({ s: `+${i + 1}`, forecast: v }))], 's', [{ key: 'live', name: 'MD % CMD', colorKey: 'app-series-1' }, { key: 'forecast', name: 'Forecast', colorKey: 'app-forecast', dash: '5 4' }], 1),
+      seriesSection('md', `15-minute MD — projected ${data.md.projected}% of ${num(data.md.cmdKva)} kVA`, [...data.md.samples.map((v, i) => ({ s: `−${data.md.samples.length - 1 - i}`, live: v })), ...data.md.forecast.map((v, i) => ({ s: `+${i + 1}`, forecast: v }))], 's', [{ key: 'live', name: 'MD % CMD', colorKey: 'app-series-1' }, { key: 'forecast', name: 'Forecast', colorKey: 'app-forecast', dash: '5 4' }], 1, false, { x: 'Samples relative to now (30 s each)', y: MD_Y }),
       feederTable(),
       tableSection('rules', 'Tariff rules', ['Rule', 'Detail'], [['MD', data.tariff.mdRule], ['Power factor', data.tariff.pfRule], ['Demand charge', `₹${data.tariff.demandPerKva}/kVA`], ['Exposure now', data.md.exposure.text], ['kVAh loss', `₹${data.kvahLossLakh} lakh/month`]]),
     ],

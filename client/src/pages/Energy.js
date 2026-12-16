@@ -36,8 +36,8 @@ export default function Energy() {
       tableSection('targets', 'Progress to targets', ['Metric', { h: 'Current', num: true }, { h: 'FY27', num: true }, { h: 'FY30', num: true }, 'Unit'], data.targets.map((x) => [x.label, x.current, x.fy27 ?? '—', x.fy30 ?? '—', x.unit])),
       tableSection('plants', 'Plant comparison', ['Plant', { h: 'SEC kWh/t', num: true }, { h: 'SHC kcal/kg', num: true }, { h: 'Green %', num: true }, { h: '₹/kWh', num: true }, { h: 'P&F ₹/t', num: true }, { h: 'CO₂ kg/t', num: true }],
         data.plants.map((p) => [p.name, p.sec, p.shc ?? '—', p.green, p.powerCost, p.pfCost, p.co2])),
-      seriesSection('mix', 'Live supply mix by plant (MW)', mix, 'plant', mixSeries, 1, true),
-      trendSection('sec', 'Electrical SEC — 1 year', data.trend.sec, 1),
+      seriesSection('mix', 'Live supply mix by plant (MW)', mix, 'plant', mixSeries, 1, true, { x: 'Plant', y: 'Supply (MW)' }),
+      trendSection('sec', 'Electrical SEC — 1 year', data.trend.sec, 1, undefined, { y: 'Electrical SEC (kWh/t)' }),
     ],
   });
 
@@ -82,15 +82,15 @@ export default function Energy() {
           </div>
           <div className="grid-2">
             <Panel title="Live supply mix" eyebrow="MW by source, this hour" actions={<Legend items={MIX.map(([k, c]) => ({ kind: 'dot', color: t[c], label: k }))} />}>
-              <SeriesChart data={mix} xKey="plant" series={mixSeries} t={t} fmt={fmtNum(1)} height={250} stacked />
+              <SeriesChart data={mix} xKey="plant" series={mixSeries} t={t} fmt={fmtNum(1)} height={250} stacked xLabel="Plant" yLabel="Supply (MW)" />
             </Panel>
             <Panel title="Electrical SEC — 1 year" eyebrow={plant ? PLANT_NAME[plant] : 'Fleet'} actions={<button type="button" className="app-ghost-btn btn-sm" onClick={() => navigate(`/efficiency${plant ? `?plant=${plant}` : ''}`)}>Sectional view</button>}>
-              <TrendChart s={data.trend.sec} showF showC={false} fmt={fmtNum(1)} label="Electrical SEC" t={t} height={250} refLines={[{ y: 70, label: 'FY27 70', tone: 'success' }, { y: 65, label: 'FY30 65', tone: 'info' }]} />
+              <TrendChart s={data.trend.sec} showF showC={false} fmt={fmtNum(1)} label="Electrical SEC" yLabel="Electrical SEC (kWh/t)" t={t} height={250} refLines={[{ y: 70, label: 'FY27 70', tone: 'success' }, { y: 65, label: 'FY30 65', tone: 'info' }]} />
             </Panel>
           </div>
           <div className="split-wide">
             <Panel title="Green power share — 30 days" eyebrow="WHRS + captive solar + wheeled hydro">
-              <TrendChart s={data.trend.green} showF showC fmt={fmtNum(1)} label="Green power share" t={t} height={220} refLines={[{ y: 24, label: 'FY27 24%', tone: 'success' }]} />
+              <TrendChart s={data.trend.green} showF showC fmt={fmtNum(1)} label="Green power share" yLabel="Green power share (%)" t={t} height={220} refLines={[{ y: 24, label: 'FY27 24%', tone: 'success' }]} />
             </Panel>
             <Panel title="Compliance &amp; certification">
               <dl className="kv">{data.compliance.map((c) => <React.Fragment key={c.label}><dt>{c.label}</dt><dd>{c.text}</dd></React.Fragment>)}</dl>

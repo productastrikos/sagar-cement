@@ -11,11 +11,15 @@ import { post } from '../lib/api';
 import { kpisSection, tableSection, seriesSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { PageAdvisoryStrip } from '../components/Advisory';
-import { SeriesChart, Legend, fmtNum } from '../components/charts';
+import { SeriesChart, Legend, fmtNum, xAxisLabel, yAxisLabel, xAxisHeight, yAxisWidth } from '../components/charts';
 import { PageHeader, Panel, PageState, FilterBar, PlantSelect, Segmented, StatusChip, DownloadIcon, Stat, usePlantParam } from '../components/ui';
 
 const SOURCES = [['WHRS', 'app-teal'], ['Solar', 'app-warning'], ['Hydro', 'app-success'], ['CPP', 'app-info'], ['Grid', 'app-series-1']];
 const STATE_COLOR = { TG: 'app-series-1', AP: 'app-teal', MP: 'app-info', OD: 'app-warning' };
+
+const AX_HOUR = 'Hour of day (IST)';
+const AX_MW = 'Supply (MW)';
+const AX_RATE = 'Grid rate (₹ per billing unit)';
 
 export default function Dispatch() {
   const t = useTokens();
@@ -46,10 +50,10 @@ export default function Dispatch() {
         { label: 'Baseline cost', value: `₹${d.baseCostLakh} lakh/day` }, { label: 'Optimised cost', value: `₹${d.optCostLakh} lakh/day` },
         { label: 'Savings', value: `₹${d.savingsLakhDay} lakh/day`, sub: `≈ ₹${d.savingsCrYear} crore/year` }, { label: 'Peak-slot grid share', value: `${d.peakShareBase}% → ${d.peakShareOpt}%` },
       ] },
-      seriesSection('stack', `24-hour supply (${view === 'opt' ? 'optimised' : 'baseline'}, MW)`, rows, 'h', SOURCES.map(([k, c]) => ({ key: k, name: k, type: 'area', colorKey: c })), 1, true),
+      seriesSection('stack', `24-hour supply (${view === 'opt' ? 'optimised' : 'baseline'}, MW)`, rows, 'h', SOURCES.map(([k, c]) => ({ key: k, name: k, type: 'area', colorKey: c })), 1, true, { x: AX_HOUR, y: AX_MW }),
       tableSection('hours', 'Hourly plan', ['Hour', 'Slot', { h: '₹/unit', num: true }, { h: 'Base grid MW', num: true }, { h: 'Opt grid MW', num: true }, { h: 'Base ₹', num: true }, { h: 'Opt ₹', num: true }],
         d.rows.map((r) => [`${String(r.hour).padStart(2, '0')}:00`, r.slotLabel, r.rate, r.base.Grid, r.opt.Grid, Math.round(r.base.costRs), Math.round(r.opt.costRs)])),
-      seriesSection('curves', 'ToD tariff curves by state (₹/unit)', curves, 'h', data.tariffs.map((x) => ({ key: x.state, name: `${x.state} (${x.regulator})`, colorKey: STATE_COLOR[x.state] })), 2),
+      seriesSection('curves', 'ToD tariff curves by state (₹/unit)', curves, 'h', data.tariffs.map((x) => ({ key: x.state, name: `${x.state} (${x.regulator})`, colorKey: STATE_COLOR[x.state] })), 2, false, { x: AX_HOUR, y: 'Tariff (₹ per billing unit)' }),
       tableSection('fleet', 'Fleet opportunity (4 h shift)', ['Plant', { h: '₹ lakh/day', num: true }, { h: '₹ crore/year', num: true }, { h: 'Peak share %', num: true }, 'Adopted'], data.fleet.map((f) => [f.name, f.savingsLakhDay, f.savingsCrYear, f.peakShare, f.adopted ? 'Yes' : 'No'])),
     ],
   });
@@ -76,9 +80,9 @@ export default function Dispatch() {
               <ResponsiveContainer width="100%" height={280}>
                 <ComposedChart data={rows} margin={{ top: 10, right: 8, left: -6, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke={t['app-chart-grid']} />
-                  <XAxis dataKey="h" tick={tick(t)} axisLine={{ stroke: t['app-border'] }} tickLine={false} interval={2} />
-                  <YAxis yAxisId="mw" tick={tick(t)} axisLine={false} tickLine={false} width={40} />
-                  <YAxis yAxisId="rate" orientation="right" tick={tick(t)} axisLine={false} tickLine={false} width={40} domain={[3, 'auto']} />
+                  <XAxis dataKey="h" tick={tick(t)} axisLine={{ stroke: t['app-border'] }} tickLine={false} interval={2} height={xAxisHeight(AX_HOUR)} label={xAxisLabel(t, AX_HOUR)} />
+                  <YAxis yAxisId="mw" tick={tick(t)} axisLine={false} tickLine={false} width={yAxisWidth(AX_MW, 40)} label={yAxisLabel(t, AX_MW)} />
+                  <YAxis yAxisId="rate" orientation="right" tick={tick(t)} axisLine={false} tickLine={false} width={yAxisWidth(AX_RATE, 40)} domain={[3, 'auto']} label={yAxisLabel(t, AX_RATE, 'right')} />
                   <Tooltip {...tt} formatter={(v, n) => (n === 'Grid rate' ? `₹${v}` : `${Number(v).toFixed(2)} MW`)} />
                   {SOURCES.map(([k, c]) => <Area key={k} yAxisId="mw" type="stepAfter" dataKey={k} stackId="s" stroke={t[c]} fill={t[c]} fillOpacity={0.3} strokeWidth={1.2} isAnimationActive={false} />)}
                   {view === 'opt' && <Area yAxisId="mw" type="stepAfter" dataKey="shifted" name="Shifted out" stroke={t['app-forecast']} strokeDasharray="3 3" strokeWidth={1} fill={t['app-forecast-ghost']} fillOpacity={1} isAnimationActive={false} connectNulls={false} tooltipType="none" />}
@@ -102,7 +106,7 @@ export default function Dispatch() {
           <div className="split-wide">
             <Panel title="Time-of-day tariffs across Sagar's four states" eyebrow="₹ per billing unit · 132 kV unless the plant is on 33 kV"
               actions={<Legend items={data.tariffs.map((x) => ({ kind: 'line', color: t[STATE_COLOR[x.state]], label: `${x.state} · ${x.unit}` }))} />}>
-              <SeriesChart data={curves} xKey="h" series={data.tariffs.map((x) => ({ key: x.state, name: x.state, colorKey: STATE_COLOR[x.state] }))} t={t} fmt={fmtNum(2)} height={230} />
+              <SeriesChart data={curves} xKey="h" series={data.tariffs.map((x) => ({ key: x.state, name: x.state, colorKey: STATE_COLOR[x.state] }))} t={t} fmt={fmtNum(2)} height={230} xLabel={AX_HOUR} yLabel="Tariff (₹ per billing unit)" />
               <p className="faint small">TG, AP and OD bill on kVAh; MP bills kWh with a PF rebate. Peak-to-cheap spread is widest in MP (≈ ₹2.5) and narrowest in Odisha (≈ ₹0.95).</p>
             </Panel>
             <Panel flush title="Fleet opportunity" eyebrow="4 mill-hours a day moved out of peak">
