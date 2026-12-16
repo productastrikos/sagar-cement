@@ -6,6 +6,7 @@ const { PLANTS, byId } = require('../domain/plants');
 const { CONNECTORS, INSTRUMENTS, connectorsFor } = require('../domain/catalog');
 const { KPIS } = require('../kpi/registry');
 const { logAudit } = require('../sim/store');
+const TRUST = require('../sim/trust');
 
 const router = express.Router();
 
@@ -57,6 +58,11 @@ router.get('/platform', (req, res) => {
     ],
     plants: PLANTS.map((p) => ({ id: p.id, name: p.name, type: p.type, connectors: CONNECTORS.filter((c) => c.plant === p.id).length })),
   });
+});
+
+/** Trust & governance: the models behind the advisories and the twin, plus the last advisory decisions. */
+router.get('/platform/trust', (req, res) => {
+  res.json({ statement: TRUST.STATEMENT, note: TRUST.NOTE, models: TRUST.models(), decisions: TRUST.decisions(10) });
 });
 
 router.post('/platform/template', (req, res) => {

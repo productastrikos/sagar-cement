@@ -293,6 +293,49 @@ console.log('Demo incident: replay and reset');
   })());
 }
 
+console.log('Trust & governance');
+{
+  const fs = require('fs');
+  const path = require('path');
+  const ADV = require('./advisory');
+  const TRUST = require('./trust');
+  const { AI_MODELS } = require('../domain/aiTwin');
+  const DEMO = require('./demo');
+  const advSource = fs.readFileSync(path.join(__dirname, 'advisory.js'), 'utf8');
+  const twinNames = new Set(Object.values(AI_MODELS).flat().map((m) => m.name));
+  const scenarioEngines = new Set(Object.values(SC.DEFS).map((d) => d.engine));
+  const rows = TRUST.models();
+  const names = rows.map((r) => r.name);
+  check(rows.length > 0 && new Set(names).size === names.length, 'trust: empty table or duplicate model names');
+  for (const r of rows) {
+    const ok = r.source === 'twin' ? twinNames.has(r.name)
+      : r.source === 'scenario' ? scenarioEngines.has(r.name)
+        : advSource.includes(`'${r.name}'`) || advSource.includes(`${r.name} +`) || advSource.includes(`'${r.name} + `);
+    check(ok, `trust: "${r.name}" (${r.source}) is in neither the twin nor the advisory catalogues`);
+    check(r.version && r.lastRetrain && r.metric && ['Stable', 'Watch', 'Drifting'].includes(r.drift) && r.approval, `trust: "${r.name}" is missing a governance field`);
+    const named = r.name.match(/\bv(\d+(?:\.\d+)?)/);
+    check(!named || r.version === `v${named[1]}`, `trust: "${r.name}" version ${r.version} contradicts its own label`);
+  }
+  for (const n of twinNames) check(names.includes(n), `trust: twin model "${n}" missing from the table`);
+  for (const e of scenarioEngines) check(names.includes(e), `trust: advisory engine "${e}" missing from the table`);
+  for (const a of ADV.list()) check(names.some((n) => a.engine === n || a.engine.startsWith(`${n} +`) || a.engine.startsWith(`${n} (`)), `trust: live advisory engine "${a.engine}" not in the table`);
+  const fc = rows.filter((r) => /28-day strength forecaster/i.test(r.name) && versionOf(r.name));
+  function versionOf(n) { return /\bv\d/.test(n); }
+  check(new Set(rows.filter((r) => /28-day strength forecaster/i.test(r.name)).map((r) => r.version)).size === 1 && fc.length > 0, 'trust: the 28-day forecaster shows more than one version');
+  check(JSON.stringify(TRUST.models()) === JSON.stringify(rows), 'trust: table not deterministic');
+  check(/person approves/.test(TRUST.STATEMENT) && /DCS/.test(TRUST.STATEMENT) && /simulated/.test(TRUST.NOTE), 'trust: governance statement or simulated label missing');
+  DEMO.reset();
+  for (let i = 0; i < 12; i++) E.tick(true);
+  ADV.apply('ADV-S6-JJP', 1, { fullName: 'Selftest User', roleLabel: 'QA' });
+  const ds = TRUST.decisions(10);
+  check(ds.length >= 1 && ds.length <= 10 && ds[0].who === 'Selftest User' && ds[0].what === 'Applied AI recommendation' && /Jajpur/.test(ds[0].target) && ds[0].at, 'trust: latest advisory decision not read from the audit log');
+  check(ds.every((d) => TRUST.decisions(100).some((x) => x.id === d.id)), 'trust: decisions are not from the audit log');
+  DEMO.reset();
+  pending.push(api('GET', '/platform/trust', 'usr-quality').then((r) => {
+    check(r.status === 200 && r.json.models.length === rows.length && r.json.decisions.length <= 10 && /person approves/.test(r.json.statement), 'trust: /api/platform/trust payload wrong');
+  }));
+}
+
 console.log('AI shift report');
 {
   const SIA = require('../routes/sia');
