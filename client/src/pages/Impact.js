@@ -79,9 +79,10 @@ export default function Impact() {
         actions={data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>} />
       <PageState data={data} error={error} reload={reload}>
         {data && <>
-          <KpiRow cards={data.cards} cols={4} />
-          <div className="stat-grid">
+          <KpiRow cards={data.cards} cols={3} />
+          <div className="stat-grid cols-5">
             <Stat label="Found (open + approved)" value={`₹${lakh(data.fleet.totalLakh)} lakh`} sub="per month · simulated / estimated" />
+            <Stat label="Actions applied (this session)" value={data.fleet.appliedActions} sub={`on ${data.fleet.appliedEntries} advisor${data.fleet.appliedEntries === 1 ? 'y' : 'ies'} · ₹${lakh(data.fleet.approvedLakh)} lakh/mo applied · simulated / estimated`} />
             <Stat label="Approved (applied)" value={`₹${lakh(data.fleet.approvedLakh)} lakh`} tone="success" sub="per month · simulated / estimated" />
             <Stat label="Still open" value={`₹${lakh(data.fleet.openLakh)} lakh`} tone="warning" sub="per month · simulated / estimated" />
             <Stat label="Found per tonne of cement" value={`₹${data.fleet.perTFound}`} sub={`₹${data.fleet.perTApproved}/t approved · ${num(data.fleet.cementTpd)} TPD output`} />

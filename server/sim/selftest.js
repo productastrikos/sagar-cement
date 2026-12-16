@@ -179,15 +179,51 @@ console.log('Predictive maintenance');
 }
 
 
-console.log('AI shift report');
+console.log('Impact ledger: applied actions');
 const pending = [];
+const http = require('http');
+const jwt = require('jsonwebtoken');
+const express = require('express');
+const { requireAuth, JWT_SECRET } = require('../middleware/auth');
+// A throw-away API on an ephemeral port (never 3000/4000) so route behaviour and roles are tested for real.
+const testApp = express();
+testApp.use(express.json());
+for (const r of ['core', 'factory', 'platform']) testApp.use('/api', requireAuth, require(`../routes/${r}`));
+const testSrv = http.createServer(testApp);
+const listening = new Promise((resolve) => testSrv.listen(0, '127.0.0.1', resolve));
+const api = (method, path, who, body) => listening.then(() => new Promise((resolve, reject) => {
+  const data = body ? JSON.stringify(body) : null;
+  const req = http.request({ host: '127.0.0.1', port: testSrv.address().port, path: `/api${path}`, method, headers: { 'Content-Type': 'application/json', ...(who ? { Authorization: `Bearer ${jwt.sign({ sub: who }, JWT_SECRET)}` } : {}), ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {}) } }, (res) => {
+    let b = ''; res.on('data', (c) => { b += c; });
+    res.on('end', () => { let json = null; try { json = JSON.parse(b); } catch { /* not json */ } resolve({ status: res.statusCode, json }); });
+  });
+  req.on('error', reject); if (data) req.write(data); req.end();
+}));
+{
+  const ADV = require('./advisory');
+  const IM = require('./impact');
+  const monthly = Object.values(ADV.ledger).filter((l) => l.key !== 'PM');
+  const L = IM.ledger();
+  check(L.fleet.appliedEntries === monthly.filter((l) => l.applied.size > 0).length, `impact: ${L.fleet.appliedEntries} ledger entries ≠ ${monthly.length} recorded`);
+  check(L.fleet.appliedActions === monthly.reduce((s, l) => s + l.applied.size, 0), 'impact: applied-actions count ≠ actions recorded on the ledger entries');
+  check((L.fleet.approvedLakh > 0) === (L.fleet.appliedActions > 0), 'impact: approved ₹ and applied-actions count disagree about whether anything is applied');
+  pending.push(api('GET', '/impact', 'usr-admin').then((r) => {
+    const live = IM.ledger();
+    check(r.status === 200 && r.json.fleet.appliedActions === live.fleet.appliedActions && r.json.fleet.appliedEntries === live.fleet.appliedEntries, 'impact: /api/impact applied-actions count ≠ the ledger');
+    check(!r.json.cards.some((c) => c.id === 'a.applied'), 'impact: the old Actions applied KPI tile is still on the impact payload');
+  }));
+}
+
+console.log('AI shift report');
 {
   const SIA = require('../routes/sia');
   const SECTIONS = ['summary', 'advisories', 'applied', 'alarms', 'power', 'data', 'data-notes', 'note'];
   const keyWas = process.env.LLM_API_KEY; const fetchWas = global.fetch;
   delete process.env.LLM_API_KEY;
   global.fetch = () => { throw new Error('shift report must not call a model without a key'); };
+  const earlier = pending.slice();
   pending.push((async () => {
+    await Promise.all(earlier);
     const fleet = await SIA.shiftReport(null);
     const one = await SIA.shiftReport('MTP');
     check(!fleet.llm && fleet.engine === 'templated', 'shift report: no-key report not templated');

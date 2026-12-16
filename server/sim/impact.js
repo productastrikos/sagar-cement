@@ -28,15 +28,15 @@ const NOTE = `Every ₹ figure is a simulated, estimated impact from the advisor
 function entries() {
   const live = ADV.list();
   const seen = new Set(live.map((a) => a.id));
-  const row = (a, frac, appliedAt) => ({
+  const row = (a, frac, appliedAt, actionsApplied, actionsTotal) => ({
     id: a.id, key: a.key, title: a.title, short: a.short, domain: a.domain, group: GROUP_OF[a.domain] || 'utilities', plant: a.plant, plantName: a.plantName,
-    engine: a.engine, once: !!(a.impactOnce || a.key === 'PM'), impactLakh: a.impactLakh || 0, frac, approvedLakh: (a.impactLakh || 0) * frac, openLakh: (a.impactLakh || 0) * (1 - frac), appliedAt, route: a.route,
+    engine: a.engine, once: !!(a.impactOnce || a.key === 'PM'), impactLakh: a.impactLakh || 0, frac, approvedLakh: (a.impactLakh || 0) * frac, openLakh: (a.impactLakh || 0) * (1 - frac), appliedAt, route: a.route, actionsApplied, actionsTotal,
   });
   const out = live.filter((a) => a.status !== 'dismissed').map((a) => {
     const done = a.actions.filter((x) => x.applied).length;
-    return row(a, a.actions.length ? done / a.actions.length : 0, ADV.ledger[a.id]?.firstAt || null);
+    return row(a, a.actions.length ? done / a.actions.length : 0, ADV.ledger[a.id]?.firstAt || null, done, a.actions.length);
   });
-  for (const l of Object.values(ADV.ledger)) if (!seen.has(l.id)) out.push(row(l, 1, l.firstAt));
+  for (const l of Object.values(ADV.ledger)) if (!seen.has(l.id)) out.push(row(l, 1, l.firstAt, l.applied.size, l.total));
   return out;
 }
 
@@ -61,12 +61,16 @@ function ledger() {
   const fleet = { ...roll(rows), cementTpd: Math.round(tFleet / DAYS) };
   fleet.perTFound = perT(fleet.totalLakh, tFleet);
   fleet.perTApproved = perT(fleet.approvedLakh, tFleet);
+  // Same rows as the approved ₹ total: advisories with at least one applied action, and the actions applied on them.
+  const approvedRows = rows.filter((r) => r.actionsApplied > 0);
+  fleet.appliedEntries = approvedRows.length;
+  fleet.appliedActions = approvedRows.reduce((s, r) => s + r.actionsApplied, 0);
   const engines = [...new Set(rows.map((r) => r.engine))].map((e) => ({ engine: e, ...roll(rows.filter((r) => r.engine === e)) })).sort((a, b) => b.totalLakh - a.totalLakh);
   const domains = DOMAIN_GROUPS.map(([key, label]) => ({ key, label, ...roll(rows.filter((r) => r.group === key)) }));
   const oneOff = { ...roll(once), items: once.map((r) => ({ id: r.id, title: r.short || r.title, plantName: r.plantName, impactLakh: round(r.impactLakh, 1), approvedLakh: round(r.approvedLakh, 1), status: r.frac >= 1 ? 'approved' : r.frac > 0 ? 'partly approved' : 'open' })) };
   const applied = all.filter((r) => r.appliedAt).sort((a, b) => b.appliedAt - a.appliedAt).map((r) => ({
     id: r.id, key: r.key, title: r.short || r.title, plant: r.plant, plantName: r.plantName, domain: r.group, engine: r.engine, impactLakh: round(r.impactLakh, 1),
-    approvedLakh: round(r.approvedLakh, 1), appliedAt: new Date(r.appliedAt).toISOString(), complete: r.frac >= 1, route: r.route, oneOff: r.once, proof: ADV.proofOf(r.id),
+    approvedLakh: round(r.approvedLakh, 1), actionsApplied: r.actionsApplied, actionsTotal: r.actionsTotal, appliedAt: new Date(r.appliedAt).toISOString(), complete: r.frac >= 1, route: r.route, oneOff: r.once, proof: ADV.proofOf(r.id),
   }));
   return { estimated: NOTE, basis: 'Monthly estimate per advisory · ₹ per tonne uses live cement output (TPD × 30 days)', fleet, plants, engines, domains, oneOff, applied };
 }

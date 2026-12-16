@@ -411,3 +411,7 @@ body:has(.app-drawer) .sia-dock, body:has(.app-studio) .sia-dock, body:has(.app-
 .tp-flow { animation: tp-flow 1.4s linear infinite; }
 @keyframes tp-flow { to { stroke-dashoffset: -18; } }
 @media (prefers-reduced-motion: reduce) { .tp-flow { animation:none; } }
+
+/* Impact page: five ledger stats in one row, two per row on narrow screens */
+.stat-grid.cols-5 { grid-template-columns:repeat(5, minmax(0,1fr)); }
+@media (max-width: 1100px) { .stat-grid.cols-5 { grid-template-columns:repeat(2, minmax(0,1fr)); } }

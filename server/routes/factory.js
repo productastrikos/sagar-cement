@@ -46,7 +46,7 @@ router.get('/command', (req, res) => {
 router.get('/twin', (req, res) => res.json(TWIN.view(plantOf(req.query))));
 
 /* ── AI impact ledger ──────────────────────────────────────────────────── */
-router.get('/impact', (req, res) => res.json({ ...IMPACT.ledger(), cards: cards(['a.applied', 'a.open', 'a.critical', 'a.confidence'], {}) }));
+router.get('/impact', (req, res) => res.json({ ...IMPACT.ledger(), cards: cards(['a.open', 'a.critical', 'a.confidence'], {}) }));
 
 /* ── Facility & utilities ──────────────────────────────────────────────── */
 const AREAS = {
