@@ -39,7 +39,7 @@ Everything is simulated — no plant connection.
 ```bash
 npm run install:all
 npm run dev            # API :4000 + client :3000
-npm run selftest       # 1368 checks: card == drawer hero, forecast contract, determinism, scenario evidence, MD rules, AI impact totals, Before → Now snapshots, asset health vs m.assetHealth, shift report without a key
+npm run selftest       # 1613 checks: card == drawer hero, forecast contract, determinism, scenario evidence, MD rules, AI impact totals, Before → Now snapshots, asset health vs m.assetHealth, shift report without a key, incident replay / reset and role checks, trust catalogue names
 ```
 
 Open http://localhost:3000. Demo accounts (password `Astrikos2026`): `admin`, `quality`, `process`, `energy`.
@@ -54,6 +54,18 @@ Open http://localhost:3000. Demo accounts (password `Astrikos2026`): `admin`, `q
 - Two live moments: **Connectivity → "Cut the WAN for 60 s"** and **Power automation → "Ramp the mills inside the peak window"**.
 - Every KPI card opens its detail drawer (trend, forecast with 95% band, breakdown, AI advisory with Apply); every Download goes through the Document Studio (PDF / Excel / CSV / PNG).
 - The boot state already carries two stories: XRF drift at Mattampally Kiln 2 and a wet, low-glass slag rake at Jajpur.
+- **Digital twin → Play the incident** (admin only) replays one existing scenario (S1 XRF drift at Mattampally; S6 at grinding units) from its start on the AI forecast overlay: the zone turns red, the advisory appears with ₹ and confidence, a person approves each action, and the live signal recovers. **Reset demo** returns the simulation to its start state. The sequence is live — the zone's own health clears on its KPIs' schedule (free lime in spec uses a 20-minute window), so it is never painted green early.
+- **Platform → Trust & governance** lists every model and advisory engine with simulated version, retrain, accuracy, drift and approval status, and the last 10 advisory decisions from the audit log. **How S!aP positions** is positioning, not a benchmark.
+
+### Demo endpoints (admin role only; all others get 403)
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/demo/incident` `{ plant, key }` | Restarts the timeline of one existing scenario (default `S1` at `MTP`) and drops that advisory's applied record so a replay never double-counts the AI impact ledger |
+| `POST /api/demo/reset` | Back to the start state: boot scenarios (S1 Mattampally, S6 Jajpur) running, nothing applied, no edge outage, PF / solar and booked asset stops restored |
+| `GET /api/platform/trust` | Models and engines with simulated governance data, plus the last 10 advisory decisions (any signed-in user) |
+
+For a literally clean state (regenerated history), restart the API process: it re-seeds deterministically on boot.
 
 ## Layout
 
