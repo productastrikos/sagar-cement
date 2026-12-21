@@ -481,6 +481,9 @@ body[data-theme] .fleet-geo .leaflet-tile-pane { filter:none; } /* the basemap a
 .fmg-plant { --fmg:var(--app-success); cursor:pointer; outline:none; border-radius:50%; }
 .fmg-plant.tone-warning { --fmg:var(--app-warning); }
 .fmg-plant.tone-critical { --fmg:var(--app-danger); }
+/* Mattampally and Dachepalli sit about 15 px apart: only the pin and the label take clicks, so neither plant's box covers the other's centre */
+.fleet-geo .fmg-plant.leaflet-interactive { pointer-events:none; }
+.fleet-geo .fmg-pin, .fleet-geo .fmg-lbl { pointer-events:auto; cursor:pointer; }
 .fmg-halo { position:absolute; left:50%; top:50%; width:36px; height:36px; margin:-18px 0 0 -18px; border-radius:50%; background:var(--fmg); opacity:.18; transition:opacity .15s; }
 .fmg-pin { position:absolute; left:50%; top:50%; width:18px; height:18px; margin:-9px 0 0 -9px; box-sizing:border-box; border-radius:50%; background:var(--fmg); border:3px solid var(--app-bg-elevated); }
 .fmg-plant.is-grinding .fmg-pin { width:15px; height:15px; margin:-7.5px 0 0 -7.5px; border-radius:3px; transform:rotate(45deg); }
