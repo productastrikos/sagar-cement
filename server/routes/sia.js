@@ -25,7 +25,7 @@ const PROVIDERS = {
 };
 
 const PAGES = {
-  '/': 'Fleet overview', '/advisory': 'AI advisory', '/impact': 'AI impact', '/command': 'Plant command centre (includes the asset health panel)', '/twin': 'Digital twin', '/connectivity': 'Connectivity & data health', '/lab': 'Lab integration', '/field': 'Field & vision',
+  '/': 'Multisite overview', '/advisory': 'AI advisory', '/impact': 'AI impact', '/command': 'Plant command centre (includes the asset health panel)', '/twin': 'Digital twin', '/connectivity': 'Connectivity & data health', '/lab': 'Lab integration', '/field': 'Field & vision',
   '/genealogy': 'Material genealogy', '/quality': 'Quality workbench', '/prediction': 'Predict & optimise', '/energy': 'Energy scorecard',
   '/power': 'Power automation', '/dispatch': 'ToD & dispatch', '/efficiency': 'Process efficiency', '/platform': 'Platform & architecture',
   '/utilities': 'Facility & utilities (BMS: HVAC, compressed air, cooling water, emergency power, water & emissions, fire)', '/yard': 'Yard & logistics', '/security': 'Security & access', '/workspace': 'My workspace',

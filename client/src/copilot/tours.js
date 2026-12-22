@@ -10,7 +10,7 @@ const btn = (text) => byText('button', text);
 
 export const TOURS = {
   overview: {
-    title: 'Fleet overview', blurb: 'Six plants, one picture',
+    title: 'Multisite overview', blurb: 'Six plants, one picture',
     steps: [
       { path: '/', title: 'Six plants, one screen', target: '.map-wrap', optional: true,
         say: 'This is ClinkerIQ for Sagar Cements. All six plants — Mattampally, Dachepalli, Gudipadu, Jeerabad, Bayyavaram and Jajpur — on one live map, coloured by their worst KPI.',
@@ -194,7 +194,7 @@ export function tourKeyForPath(pathname = '/') {
 
 const PROMPTS = {
   full: 'Take control of my screen and give me the full ClinkerIQ demo.',
-  overview: 'Walk me through the fleet overview.',
+  overview: 'Walk me through the multisite overview.',
   command: 'Show me the plant command centre.',
   twin: 'Show me the digital twin and where AI helps.',
   utilities: 'Show me the facility and utilities.',

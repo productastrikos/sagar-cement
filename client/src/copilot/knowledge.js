@@ -7,7 +7,7 @@ const P = (path, name, short, key, kw, blurb) => ({ path, name, short, key, kw, 
 
 export const KNOWLEDGE = {
   pages: [
-    P('/', 'the Fleet overview', 'Overview', 'overview', ['overview', 'dashboard', 'home', 'fleet', 'map', 'main screen'], 'Six plants on one map with the AI advisory on top.'),
+    P('/', 'the Multisite overview', 'Overview', 'overview', ['overview', 'multisite', 'multisite overview', 'dashboard', 'home', 'fleet', 'map', 'main screen'], 'Six plants on one map with the AI advisory on top.'),
     P('/advisory', 'the AI advisory', 'Advisory', 'advisory', ['advisory', 'advisories', 'recommendations', 'ai advisory', 'actions'], 'Every recommendation, ranked, with its evidence.'),
     P('/impact', 'AI impact', 'Impact', 'impact', ['impact', 'ai impact', 'how much has ai saved', 'saved', 'savings found', 'rupees per tonne', 'ledger', 'approved savings'], 'What the AI found and what people approved, with rupees per tonne of cement (simulated, estimated).'),
     P('/connectivity', 'Connectivity and data health', 'Connectivity', 'connectivity', ['connectivity', 'data health', 'connectors', 'gateways', 'edge', 'dead letter', 'quarantine', 'pipeline'], 'How lab and plant data reach S!aP without being lost.'),
@@ -70,7 +70,7 @@ export const KNOWLEDGE = {
 
   chapters: [
     ['full', ['everything', 'whole', 'entire', 'the platform', 'the demo', 'demo', 'tour', 'walkthrough', 'around', 'guided demo', 'full demo']],
-    ['overview', ['overview', 'dashboard', 'fleet', 'map']],
+    ['overview', ['overview', 'multisite', 'dashboard', 'fleet', 'map']],
     ['connectivity', ['connectivity', 'data health', 'broken pipe', 'wan', 'outage', 'gateway']],
     ['lab', ['lab', 'instruments', 'laboratory']],
     ['field', ['field', 'cameras', 'vision']],

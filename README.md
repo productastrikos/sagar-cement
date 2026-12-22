@@ -17,10 +17,10 @@ The name: "CemSync" was rejected in research (Envirosoft already ships a CEMS mo
 | Correlate clinker parameters with cement quality | **Quality workbench** (residence-time aligned vs naive join) |
 | Predict process behaviour, optimise against product specs | **Predict & optimise** (soft sensor, 28-day forecaster, BIS IS 269/1489/455, what-if) |
 | Energy management, power automation, renewables | **Energy scorecard · Power automation · ToD & dispatch · Process efficiency** |
-| Corporate demo (architecture, connectivity, analytics) | **Fleet overview · AI advisory · Platform & architecture** |
+| Corporate demo (architecture, connectivity, analytics) | **Multisite overview · AI advisory · Platform & architecture** |
 | Show what the AI is worth (added for the customer demo) | **AI impact** (`/impact`) — ₹ found vs approved per plant, model and domain, ₹ per tonne of cement; every applied advisory shows **Before → Now** on its KPI |
 | Know which machine fails next (added for the customer demo) | **Asset health** on the Plant command centre (top 5 by risk) and in each **Digital twin** zone — vibration, bearing temperature, days to likely failure, breakdown vs planned-stop cost; one `PM` advisory when an asset is under 14 days |
-| Hand the shift over (added for the customer demo) | **Generate shift report** on the Plant command centre and Fleet overview — opens in the Document Studio; works with or without an LLM key |
+| Hand the shift over (added for the customer demo) | **Generate shift report** on the Plant command centre and Multisite overview — opens in the Document Studio; works with or without an LLM key |
 
 Data: Sagar's real six plants (capacities, kilns, CPP/WHRS/solar/hydro), FY 2026–27 TGERC/APERC/MPERC/OERC ToD tariffs,
 BIS limits and the research's seven anomaly scenarios. Contract demand per plant and the Dachepalli kiln split are demo assumptions (flagged in `server/domain/plants.js`).

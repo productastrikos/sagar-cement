@@ -47,7 +47,7 @@ router.get('/platform', (req, res) => {
       { point: 'Predict process behaviour and optimise against product specifications', screens: ['Predict & optimise'], route: '/prediction', how: 'Soft sensor, 28-day forecaster, BIS checks, giveaway and what-if' },
       { point: 'Energy management and process efficiency', screens: ['Energy scorecard', 'Process efficiency'], route: '/energy', how: 'SEC/SHC vs CII, heat-loss waterfall, false air and over-grinding' },
       { point: 'Power automation and renewable energy', screens: ['Power automation', 'ToD & dispatch'], route: '/power', how: 'SLD, 15-min MD predictor, PF/THD, 4-state ToD dispatch' },
-      { point: 'Corporate demo: architecture, connectivity, ingestion, analytics, visualisation', screens: ['Platform & architecture', 'Fleet overview'], route: '/platform', how: 'This page plus the 6-plant overview' },
+      { point: 'Corporate demo: architecture, connectivity, ingestion, analytics, visualisation', screens: ['Platform & architecture', 'Multisite overview'], route: '/platform', how: 'This page plus the 6-plant overview' },
     ],
     deployment: ['On-premise edge per plant', 'Hybrid (edge + Astrikos cloud)', 'Fully on-premise data centre'],
     guardrails: ['Read-only at the OT boundary — no writes to DCS, PLCs or relays', 'Human-in-the-loop: every advisory waits for a person', 'Runs above existing DCS, QCX/RoboLab and SAP — nothing is replaced'],

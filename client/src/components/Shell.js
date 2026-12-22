@@ -25,7 +25,7 @@ const group = (key, icon, extra) => {
 };
 export const NAV = [
   { section: 'Command', items: [
-    { to: '/', label: 'Fleet overview', icon: LayoutDashboard, end: true },
+    { to: '/', label: 'Multisite overview', icon: LayoutDashboard, end: true },
     { to: '/command', label: 'Plant command centre', icon: MonitorDot },
     { to: '/twin', label: 'Digital twin', icon: Box },
   ] },
@@ -151,7 +151,7 @@ export default function Shell({ children }) {
     <div className="app-shell">
       <header className="app-header">
         <button type="button" className="icon-btn only-mobile" aria-label="Open navigation" onClick={() => setNavOpen(true)}><Menu size={16} /></button>
-        <NavLink to="/" className="brand-link" aria-label="S!aP ClinkerIQ — fleet overview">
+        <NavLink to="/" className="brand-link" aria-label="S!aP ClinkerIQ — multisite overview">
           <span className="astk-lockup">
             <img src="/astrikos-mark.png" alt="" className="lockup-mark" />
             <span className="astk-lockup-rule" />

@@ -1,5 +1,5 @@
 // Shell-level API: live sync, notifications, KPI cards and drawers, advisories,
-// audit, search, scenarios (demo director) and the fleet overview.
+// audit, search, scenarios (demo director) and the multisite overview.
 
 const express = require('express');
 const { PLANTS, byId, HQ, FLEET } = require('../domain/plants');
@@ -109,7 +109,7 @@ router.post('/audit/export', (req, res) => {
 
 /* ── Search ────────────────────────────────────────────────────────────── */
 const PAGES = [
-  ['Fleet overview', '/'], ['Connectivity & data health', '/connectivity'], ['Lab integration', '/lab'], ['Material genealogy', '/genealogy'],
+  ['Multisite overview', '/'], ['Connectivity & data health', '/connectivity'], ['Lab integration', '/lab'], ['Material genealogy', '/genealogy'],
   ['Quality workbench', '/quality'], ['Predict & optimise', '/prediction'], ['Field & vision', '/field'], ['Energy scorecard', '/energy'],
   ['Power automation', '/power'], ['ToD & dispatch', '/dispatch'], ['Process efficiency', '/efficiency'], ['AI advisory', '/advisory'], ['Platform & architecture', '/platform'],
   ['Plant command centre', '/command'], ['Digital twin', '/twin'], ['Facility & utilities', '/utilities'], ['Buildings & HVAC', '/utilities/hvac'],
@@ -175,7 +175,7 @@ router.post('/demo/reset', requireRole('plant_admin'), (req, res) => {
   res.json(out);
 });
 
-/* ── Fleet overview ────────────────────────────────────────────────────── */
+/* ── Multisite overview ────────────────────────────────────────────────────── */
 const HEALTH_KPIS = ['q.bis28', 'e.sec', 'd.completeness', 'pw.md', 'q.fcaoInSpec'];
 router.get('/overview', (req, res) => {
   const p = plantOf(req.query);

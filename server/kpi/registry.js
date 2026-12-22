@@ -58,12 +58,12 @@ const KPIS = [
   /* Overview & production */
   { id: 'o.output', label: 'Cement output', unit: 'TPD', dp: 0, goodUp: true, kind: 'sum', grain: 'op', scope: 'all', dims: ['plant', 'grade', 'mill'],
     base: Object.fromEntries(PLANTS.map((p) => [p.id, cementTph(p) * 24])), sd: 600, hsd: 120, lo: 0,
-    live: (pid) => PR.state[pid].cementTph * 24, th: null, icon: 'Factory', tone: 'accent', route: '/', cta: 'Open fleet overview',
+    live: (pid) => PR.state[pid].cementTph * 24, th: null, icon: 'Factory', tone: 'accent', route: '/', cta: 'Open multisite overview',
     def: 'Cement ground across the selected plants, as a 24-hour rate from mill weighfeeders.', source: 'DCS weighfeeders via S!aP edge',
     recs: ['Check {top} mill availability against plan before the evening peak'] },
   { id: 'o.util', label: 'Capacity utilisation', unit: '%', dp: 1, goodUp: true, kind: 'rate', grain: 'op', scope: 'all', dims: ['plant', 'mill'],
     base: Object.fromEntries(PLANTS.map((p) => [p.id, p.util * 100])), sd: 1.5, hsd: 0.6, lo: 0, hi: 100, th: [60, 50],
-    live: (pid) => (PR.state[pid].cementTph * 8760) / (byId[pid].cementMtpa * 1e6) * 100, icon: 'Gauge', tone: 'accent', route: '/', cta: 'Open fleet overview',
+    live: (pid) => (PR.state[pid].cementTph * 8760) / (byId[pid].cementMtpa * 1e6) * 100, icon: 'Gauge', tone: 'accent', route: '/', cta: 'Open multisite overview',
     def: 'Current cement output as a share of installed capacity (11.75 MTPA fleet).', source: 'DCS weighfeeders, FY27 capacity register',
     recs: ['Review {top} grinding schedule against dispatch orders'] },
   /* Energy */

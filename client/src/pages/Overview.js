@@ -1,4 +1,4 @@
-// Fleet overview — command-centre archetype (§17).
+// Multisite overview — command-centre archetype (§17).
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -80,7 +80,7 @@ export default function Overview() {
   const { data, error, reload } = usePoll('/overview', { plant });
 
   const download = () => studio.open({
-    title: 'Fleet overview', subtitle: 'Sagar Cements · six plants · live operating picture', filters: plantFilter(plant, PLANT_NAME[plant]),
+    title: 'Multisite overview', subtitle: 'Sagar Cements · six plants · live operating picture', filters: plantFilter(plant, PLANT_NAME[plant]),
     sections: [
       kpisSection(data.cards),
       tableSection('plants', 'Plant status', ['Plant', 'Type', 'Health', { h: 'Output TPD', num: true }, { h: 'SEC kWh/t', num: true }, { h: 'Green %', num: true }, { h: 'Advisories', num: true }],
@@ -92,7 +92,7 @@ export default function Overview() {
 
   return (
     <div className="page">
-      <PageHeader title="Fleet overview" actions={<><ShiftReportButton plant={plant} />{data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>}</>} />
+      <PageHeader title="Multisite overview" actions={<><ShiftReportButton plant={plant} />{data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>}</>} />
       <OverviewAdvisory />
       <div className="page-search"><GlobalSearch /></div>
       <PageState data={data} error={error} reload={reload}>
