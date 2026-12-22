@@ -2,6 +2,7 @@
 // an SVG. Used as the twin's accessible/no-WebGL fallback and as the command
 // centre's mini map. Colours are tokens only.
 import React from 'react';
+import './twin.css'; // also used by the command centre's mini map, so the plan styles travel with the component
 
 export const RAG_VAR = { normal: 'var(--app-success)', warning: 'var(--app-warning)', critical: 'var(--app-danger)' };
 const BOUNDS = { x0: -280, x1: 260, z0: -160, z1: 175 };

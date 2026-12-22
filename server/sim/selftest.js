@@ -62,7 +62,7 @@ console.log('Smart factory');
   const FAC = require('./facility');
   const YARD = require('./yard');
   const SEC = require('./security');
-  const TWIN = require('./twin');
+  const TWIN = require('../twin');
   const ADV = require('./advisory');
   const base = { mtpTph: PR.state.JJP.cementTph };
   for (const [k, pl] of [['F1', 'MTP'], ['F2', 'JJP'], ['F3', 'MTP'], ['F4', 'GDP'], ['F5', 'DCP'], ['F6', 'MTP'], ['F7', 'MTP'], ['F8', 'MTP']]) run(k, pl);
@@ -152,7 +152,7 @@ console.log('Predictive maintenance');
 {
   const AS = require('./assets');
   const ADV = require('./advisory');
-  const TWIN2 = require('./twin');
+  const TWIN2 = require('../twin');
   for (const pid of Object.keys(byId)) {
     const a1 = AS.list(pid); const a2 = AS.list(pid);
     check(JSON.stringify(a1) === JSON.stringify(a2), `${pid}: asset list not deterministic`);
@@ -299,7 +299,7 @@ console.log('Trust & governance');
   const path = require('path');
   const ADV = require('./advisory');
   const TRUST = require('./trust');
-  const { AI_MODELS } = require('../domain/aiTwin');
+  const { AI_MODELS } = require('../twin/aiTwin');
   const DEMO = require('./demo');
   const advSource = fs.readFileSync(path.join(__dirname, 'advisory.js'), 'utf8');
   const twinNames = new Set(Object.values(AI_MODELS).flat().map((m) => m.name));

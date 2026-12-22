@@ -76,7 +76,7 @@ function snapshot(path) {
   return lines.join('\n');
 }
 
-const TWIN = require('../sim/twin');
+const TWIN = require('../twin');
 
 const SYSTEM = `You are S!a (pronounced "See-ah"), the copilot inside S!aP ClinkerIQ by Astrikos, demoed to Sagar Cements.
 Answer using ONLY the CONTEXT below. Rules:

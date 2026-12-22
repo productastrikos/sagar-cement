@@ -7,11 +7,11 @@ const { byId } = require('../domain/plants');
 const { PLANT_SITE, ESTIMATED } = require('../domain/site');
 const { byKpi } = require('../kpi/registry');
 const I = require('../kpi/insight');
-const ADV = require('./advisory');
-const SEC = require('./security');
-const FAC = require('./facility');
-const ASSETS = require('./assets');
-const AIT = require('../domain/aiTwin');
+const ADV = require('../sim/advisory');
+const SEC = require('../sim/security');
+const FAC = require('../sim/facility');
+const ASSETS = require('../sim/assets');
+const AIT = require('./aiTwin');
 
 const OVERLAYS = [
   { key: 'health', label: 'Health' }, { key: 'process', label: 'Process' }, { key: 'quality', label: 'Quality' },

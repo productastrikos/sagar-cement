@@ -13,12 +13,13 @@ import { useStudio } from '../lib/studio';
 import { useTokens } from '../lib/tokens';
 import { tableSection, textSection } from '../lib/doc';
 import { PageAdvisoryStrip, ProofBlock } from '../components/Advisory';
-import TwinPlan from '../components/TwinPlan';
+import TwinPlan from './TwinPlan';
 import { PageHeader, Panel, PageState, Segmented, StatusChip, RAG_TONE, SEV_TONE, usePlantParam } from '../components/ui';
 import { PlantBar, SimNote } from '../components/factory';
 import { AssetAI } from '../components/Assets';
+import './twin.css';
 
-const Twin3D = lazy(() => import('../components/Twin3D'));
+const Twin3D = lazy(() => import('./Twin3D'));
 
 const webgl = (() => {
   try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch { return false; }

@@ -1,11 +1,11 @@
 // Trust & governance: the AI models and advisory engines already named on the
 // twin and on advisory cards, with simulated governance metadata (version, last
 // retrain, accuracy / skill, drift, approval). Names come from the catalogues —
-// domain/aiTwin.js (twin models) and sim/scenarios.js (scenario advisory engines)
+// twin/aiTwin.js (twin models) and sim/scenarios.js (scenario advisory engines)
 // plus the rule engines named in sim/advisory.js — so nothing here can disagree
 // with another page. Every metric is simulated (seeded with hrand) and labelled so.
 
-const { AI_MODELS } = require('../domain/aiTwin');
+const { AI_MODELS } = require('../twin/aiTwin');
 const SC = require('./scenarios');
 const { audit } = require('./store');
 const { hrand, DAY } = require('./util');

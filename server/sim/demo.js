@@ -8,7 +8,7 @@ const SC = require('./scenarios');
 const ADV = require('./advisory');
 const CN = require('./connectivity');
 const PW = require('./power');
-const TWIN = require('./twin');
+const TWIN = require('../twin');
 
 const DEFAULT = { key: 'S1', plant: 'MTP' };
 // The stories the demo opens on — mirrors init() in sim/engine.js.

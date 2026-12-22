@@ -26,7 +26,7 @@ const Dispatch = lazy(() => import('./pages/Dispatch'));
 const Efficiency = lazy(() => import('./pages/Efficiency'));
 const Platform = lazy(() => import('./pages/Platform'));
 const Command = lazy(() => import('./pages/Command'));
-const Twin = lazy(() => import('./pages/Twin'));
+const Twin = lazy(() => import('./twin'));
 const Utilities = lazy(() => import('./pages/Utilities'));
 const Yard = lazy(() => import('./pages/Yard'));
 const Security = lazy(() => import('./pages/Security'));

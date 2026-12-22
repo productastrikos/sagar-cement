@@ -10,7 +10,7 @@ import { useStudio } from '../lib/studio';
 import { kpisSection, tableSection, textSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { AdvRow, PageAdvisoryStrip } from '../components/Advisory';
-import TwinPlan from '../components/TwinPlan';
+import TwinPlan from '../twin/TwinPlan';
 import { PageHeader, Panel, PageState, usePlantParam } from '../components/ui';
 import { AlarmList, DomainTile, PlantBar, SimNote } from '../components/factory';
 import { AssetTable, daysText } from '../components/Assets';
