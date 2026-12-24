@@ -4,6 +4,7 @@
 //   r, g  surface slope     b  lighter / darker     a  where rust and dirt start
 // All machines share the array and one shader, so detail costs no extra draw calls.
 import * as THREE from 'three';
+import { IR, infrared } from './materials';
 
 const N = 512;
 /** Layer order. `t` is how many metres one tile covers (along u, v); `bump`, `tone` how strong it reads. */
@@ -139,10 +140,17 @@ export const weather = { uDet: { value: null }, uDust: { value: 1 }, uDustC: { v
  * `grate` cuts real openings when the camera is near; `move` slides the pattern (belts).
  * `land` paints open ground from the site map (land.js); `road` wears a paved surface and breaks its edge.
  */
+const SPOTS = 8; const vecs = () => Array.from({ length: SPOTS }, () => new THREE.Vector3(0, -1e4, 0));
+/** Thermal view on (1) or off (0), for every surface at once. */
+export const infra = { value: 0 };
+/** Thermal uniforms of a group of surfaces: the base temperature, and boxes that are hotter. */
+export const irGroup = (base = 30) => ({ uIR: infra, uBase: { value: base }, uHC: { value: vecs() }, uHE: { value: vecs().map((v) => v.set(1, 1, 1)) }, uHT: { value: new Float32Array(SPOTS).fill(base) } });
+const IR_AIR = irGroup(); const IR_HEAD = `uniform float uIR; uniform float uBase; uniform vec3 uHC[${SPOTS}]; uniform vec3 uHE[${SPOTS}]; uniform float uHT[${SPOTS}];
+      vec3 irPal(float t){ ${IR.slice(1).map((q, i) => { const c = (r) => { const x = infrared(r[0]); return `vec3(${x.r.toFixed(4)},${x.g.toFixed(4)},${x.b.toFixed(4)})`; }; return `if(t<${q[0].toFixed(1)}) return mix(${c(IR[i])},${c(q)},clamp((t-${IR[i][0].toFixed(1)})/${(q[0] - IR[i][0]).toFixed(1)},0.0,1.0));`; }).join(' ')} return vec3(1.0); }`;
 export function detailed(mat, { grate = false, move = null, land = null, road = null } = {}) {
-  weather.uDet.value = detailTexture();
+  weather.uDet.value = detailTexture(); mat.userData.detailed = true;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, weather, move ? { uMove: move } : {}, land || {}, road || {});
+    Object.assign(s.uniforms, weather, mat.userData.ir || IR_AIR, move ? { uMove: move } : {}, land || {}, road || {});
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 uvm; attribute vec4 tint; attribute vec4 srf; varying vec2 vM; varying vec4 vTn; varying vec4 vSf; varying vec3 vWp;${road ? ' attribute vec2 edge; varying vec2 vEd;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -155,6 +163,7 @@ export function detailed(mat, { grate = false, move = null, land = null, road = 
       uniform sampler2DArray uDet; uniform float uDust; uniform vec3 uDustC; uniform vec3 uRust; uniform vec3 uBare; ${move ? 'uniform float uMove;' : ''}
       varying vec2 vM; varying vec4 vTn; varying vec4 vSf; varying vec3 vWp;
       ${TABLES}${NOISE}
+      ${IR_HEAD}
       ${land ? LAND_HEAD : ''}${road ? ROAD_HEAD : ''}
       mat3 dFrame(vec3 e, vec3 n, vec2 q){ vec3 a=dFdx(e); vec3 b=dFdy(e); vec2 s=dFdx(q); vec2 t=dFdy(q); vec3 p=cross(b,n); vec3 r=cross(n,a); vec3 T=p*s.x+r*t.x; vec3 B=p*s.y+r*t.y; float d=max(dot(T,T),dot(B,B)); float k=d==0.0?0.0:inversesqrt(d); return mat3(T*k,B*k,n); }`)
       .replace('#include <normal_fragment_maps>', `
@@ -184,7 +193,11 @@ export function detailed(mat, { grate = false, move = null, land = null, road = 
       // Earth, stone and old concrete do not shine, even seen almost edge-on.
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float mt=dL==8||dL==9||dL==11||dL==14?smoothstep(0.004,0.05,dot(diffuseColor.rgb,vec3(0.33))):0.0; material.specularColor*=1.0-0.8*mt; material.specularF90=1.0-0.9*mt; }')
       // One invalid pixel would spread through the glow pass and black out the picture.
-      .replace('#include <opaque_fragment>', 'if(!(dot(outgoingLight,vec3(1.0))<1e6)) outgoingLight=vec3(0.0);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', `if(!(dot(outgoingLight,vec3(1.0))<1e6)) outgoingLight=vec3(0.0);
+      // Thermal view: the surface shows its own temperature. Concrete and stone in a hot box warm up less than its steel.
+      if(uIR>0.001){ float bare=(dL==8||dL==9||dL==11||dL==14)?0.4:1.0; float T=uBase; for(int i=0;i<8;i++){ vec3 e=abs(vWp-uHC[i])/uHE[i]; float d=max(e.x,max(e.y,e.z)); T=max(T,mix(uBase,uHT[i],(1.0-smoothstep(0.96,1.22,d))*(1.0-0.16*min(1.0,dot(e,e)/3.0))*bare)); }
+        float lit=dot(outgoingLight,vec3(0.3,0.6,0.1)); T+=(dX.b-0.5)*3.0+clamp(lit*16.0,0.0,9.0)-4.0; float f=abs(dot(normalize(normal),normalize(vViewPosition))); outgoingLight=mix(outgoingLight,irPal(T)*(0.5+0.3*f+0.6*min(lit*2.2,0.8)),uIR); }
+#include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `detail${grate ? 'G' : ''}${move ? 'M' : ''}${land ? 'L' : ''}${road ? 'R' : ''}`;
   return mat;

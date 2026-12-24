@@ -19,7 +19,15 @@
 | What-if | None | 14 ready playbooks, typed scenarios, sliders, a plan finder, a comparison and a report |
 | Time | Live only | 24 h, 7 days or 30 days, back and ahead |
 | Trucks | Still models | Each lorry runs from gate to exit: empty weighing, bay, loading, tarpaulin, full weighing. Numbers in the queue and stopped weighbridges come from the Yard data |
+| Thermal view | Kiln shell only | The whole plant, as an infrared camera would see it, with the temperature on every tag. Each figure is marked live sensor, worked out or typical |
+| Machine stops | None | **Play a stop**: which machine, down for, tonnes and rupees lost, who waits and when, a drafted repair request, and closing only when the reading proves the repair |
+| Events | Advisory lines only | Marks for stops, requests, advisories, approvals and lab results under the time chart. Selecting one goes to that moment and machine |
 | Labels | Card with a coloured edge | Plain nameplate in the dashboard's theme. Details appear on hover |
+
+### Two things to know about stops
+
+- The simulation has no breakdown of its own, so the stop is played in the browser from the live plant. It changes nothing on the server, other pages do not see it, and a reload ends it. The headline figures under the model stay live and say so.
+- Repair requests stay inside the twin. When there is a maintenance endpoint, `press(stop, 'sent', form)` in `model/stops.js` is the place to post the request.
 
 ## Open the twin from your page
 

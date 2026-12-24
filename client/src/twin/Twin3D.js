@@ -31,7 +31,7 @@ function arc(p, t, f) {
   const s0 = new THREE.Spherical().setFromVector3(p.clone().sub(t)); const s1 = new THREE.Spherical().setFromVector3(f.pos.clone().sub(f.target)); return { s0, s1, turn: Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta)) };
 }
 /** Orbit camera with an eased flight. Any drag or scroll hands control back to the user at once. */
-function useRig(world, sel, motion, tour, apart) {
+function useRig(world, sel, motion, tour, apart, card) {
   const { camera, gl, size } = useThree(); const rig = useRef(null);
   useEffect(() => {
     const c = new OrbitControls(camera, gl.domElement); c.enableDamping = true; c.dampingFactor = 0.08; c.maxPolarAngle = Math.PI * 0.496; c.minDistance = 2.5; c.maxDistance = world.real ? 1500 : 1050; c.zoomSpeed = 0.9; c.screenSpacePanning = false; c.zoomToCursor = true;
@@ -41,14 +41,14 @@ function useRig(world, sel, motion, tour, apart) {
   }, [camera, gl, world]);
   const wide = Math.round((size.width / size.height) * 6);
   useEffect(() => {
-    const r = rig.current; if (!r || !size.width) return; const f = world.frame(sel, size.width / size.height, camera.fov, apart === 1 ? 1.85 : 1); const first = !r.seen; r.seen = true; const at = world.bench.id; r.c.minDistance = at ? 1.4 : 2.5; r.c.maxDistance = at ? 70 : world.real ? 1500 : 1050;
+    const r = rig.current; if (!r || !size.width) return; const f = world.frame(sel, size.width / size.height, camera.fov, apart === 1 ? 1.85 : card ? 1.3 : 1); const first = !r.seen; r.seen = true; const at = world.bench.id; r.c.minDistance = at ? 1.4 : 2.5; r.c.maxDistance = at ? 70 : world.real ? 1500 : 1050;
     // Going to the workbench and back is a cut, not a flight: the camera starts a little further out and settles.
     if (at !== r.at && (at || !first)) { camera.position.copy(f.pos).sub(f.target).multiplyScalar(at ? 1.22 : 1.12).add(f.target); r.c.target.copy(f.target); } r.at = at;
     if (first && !at) { camera.position.copy(motion ? f.pos.clone().sub(f.target).multiplyScalar(1.5).add(f.target).add(new THREE.Vector3(-90, 60, 0)) : f.pos); r.c.target.copy(f.target); }
     if (!motion) { camera.position.copy(f.pos); r.c.target.copy(f.target); r.fly = null; return; }
     const d = camera.position.distanceTo(f.pos); r.fly = { t: 0, dur: first ? 2.6 : THREE.MathUtils.clamp(0.9 + d / 420, 1, 2.2), p0: camera.position.clone(), t0: r.c.target.clone(), p1: f.pos, t1: f.target, ...arc(camera.position, r.c.target, f) }; r.idle = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [world, sel.eq, sel.cmp, sel.zone, sel.pc, wide, motion, tour, apart]);
+  }, [world, sel.eq, sel.cmp, sel.zone, sel.pc, wide, motion, tour, apart, card]);
   return (dt) => {
     const r = rig.current; if (!r) return null; const f = r.fly;
     if (f) { f.t = Math.min(1, f.t + dt / f.dur); const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2; r.c.target.lerpVectors(f.t0, f.t1, k); camera.position.setFromSphericalCoords(THREE.MathUtils.lerp(f.s0.radius, f.s1.radius, k), THREE.MathUtils.lerp(f.s0.phi, f.s1.phi, k), f.s0.theta + f.turn * k).add(r.c.target); camera.position.y += Math.sin(k * Math.PI) * f.p0.distanceTo(f.p1) * 0.05; if (f.t >= 1) r.fly = null; } else r.idle += dt;
@@ -70,7 +70,7 @@ function ride(r, world, camera, dt) {
 function Scene({ world, state, labels, plates, nav, onPick, onTruck, onHover, quality, onSlow, tour, shot }) {
   const { gl, scene, camera, size, advance } = useThree(); const m = world.mood; const q = QUALITY[quality]; const aoPass = useRef(null);
   useEffect(() => { world.set(state); }, [world, state]); // before the rig, which asks the world where to stand
-  const step = useRig(world, state.sel, state.motion, tour, state.view === 'explode' ? 1 : state.view === 'parts' ? 2 + Math.round((state.apart ?? 1) * 4) : 0);
+  const step = useRig(world, state.sel, state.motion, tour, state.view === 'explode' ? 1 : state.view === 'parts' ? 2 + Math.round((state.apart ?? 1) * 4) : 0, !!state.lift);
   useEffect(() => {
     const pm = new THREE.PMREMGenerator(gl); const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), skyMaterial(m, true)); const room = new THREE.Scene(); room.add(dome); const env = pm.fromScene(room, 0.02, 0.1, 100); dome.geometry.dispose(); dome.material.dispose(); scene.environment = env.texture; scene.environmentIntensity = m.env; scene.fog = new THREE.Fog(m.fog, m.fogNear, m.fogFar); scene.background = m.fog;
     gl.localClippingEnabled = true; gl.toneMapping = THREE.AgXToneMapping; gl.toneMappingExposure = m.exposure; gl.shadowMap.type = THREE.PCFSoftShadowMap; pm.dispose();
@@ -102,10 +102,11 @@ function Scene({ world, state, labels, plates, nav, onPick, onTruck, onHover, qu
 
   const last = useRef(null); const perf = useRef({ n: 0, sum: 0, warm: 0 }); const v = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.1); const target = step(dt); world.tick(dt, camera, target);
+    const dt = Math.min(raw, 0.1); const target = step(dt); lift(camera, gl.domElement, state.lift, size, dt, state.motion); world.tick(dt, camera, target);
     const p = ptr.current; if (p.dirty && p.on && !p.down) { p.dirty = false; ray.setFromCamera(new THREE.Vector2(p.x, p.y), camera); let h = world.pick(ray); const q = world.lorry(ray, false); if (q) h = null; const id = q ? `lorry${q}` : h ? `${h.eq}|${h.cmp || ''}|${h.pc || ''}` : null; if (id !== last.current) { last.current = id; gl.domElement.style.cursor = h || q ? 'pointer' : ''; cb.current.onHover(h); } }
     // Haze starts behind whatever is in view, so the background falls away at every zoom.
     if (scene.fog) { scene.fog.near = Math.max(world.haze.clear || 0, world.focus.d * world.haze.near + 40); scene.fog.far = scene.fog.near + world.haze.reach + world.focus.d * 0.8; }
+    if (scene.fog) { scene.fog.color.copy(m.fog); const tone = world.ir && !world.bench.on ? THREE.NoToneMapping : THREE.AgXToneMapping; if (gl.toneMapping !== tone) gl.toneMapping = tone; }
     if (scene.fog && world.bench.on) { scene.fog.near = world.focus.d * 1.25 + 4; scene.fog.far = scene.fog.near + 62; }
     if (q.shadow && world.shadowDirty > 0) { world.shadowDirty -= 1; gl.shadowMap.needsUpdate = true; }
     // The occlusion pass cannot see cuts or faded machines, so it rests while a machine is opened. Its reach follows the distance.
@@ -121,17 +122,23 @@ function Scene({ world, state, labels, plates, nav, onPick, onTruck, onHover, qu
   return <primitive object={world.root} />;
 }
 
+/** With a card over the lower part of the stage, the picture moves up into the part that is still free. */
+function lift(camera, el, on, size, dt, motion) {
+  const c = on ? el.closest('.dt-stage')?.querySelector('.dt-stop') : null; const want = c ? Math.min(0.34, (c.offsetHeight + 14) / 2 / size.height) : 0; const was = camera.userData.lift || 0; let k = motion ? THREE.MathUtils.damp(was, want, 4, dt) : want; if (Math.abs(k - want) < 0.001) k = want;
+  const key = `${k}|${size.width}|${size.height}`; if (camera.userData.liftKey === key) return; camera.userData.lift = k; camera.userData.liftKey = key; if (k) camera.setViewOffset(size.width, size.height, 0, k * size.height, size.width, size.height); else camera.clearViewOffset();
+}
+
 const STEPS = [22, 50, 78, 106, 134, 162];
 /** Hang each plate over its anchor on a leader line. A plate that would cover another is lifted; if there is no room it is dropped, least urgent first. */
 function placeLabels(root, world, camera, size, v) {
   if (!root) return; const items = [...root.children]; const taken = [];
   // Plates stay below the buttons at the top, which take two rows on a phone. Measured now and then, not every frame.
-  root._t = (root._t || 0) + 1; if (root._t % 40 === 1) { const bars = root.closest('.dt-stage')?.querySelectorAll('.dt-tools') || []; root._top = Math.max(8, ...[...bars].map((b) => (b.offsetHeight ? b.offsetTop + b.offsetHeight + 4 : 0))); } const top = root._top;
-  root._taken = taken; items.sort((a, b) => Number(b.dataset.p) - Number(a.dataset.p));
+  root._t = (root._t || 0) + 1; if (root._t % 40 === 1) { const bars = root.closest('.dt-stage')?.querySelectorAll('.dt-tools') || []; root._cards = [...(root.closest('.dt-stage')?.querySelectorAll('.twin-walk, .dt-heat') || [])].map((b) => { const p = b.parentElement.getBoundingClientRect(); const r = b.getBoundingClientRect(); return [r.left - p.left, r.top - p.top, r.right - p.left, r.bottom - p.top, -99, -99]; }); root._top = Math.max(8, ...[...bars].map((b) => (b.offsetHeight ? b.offsetTop + b.offsetHeight + 4 : 0))); } const top = root._top;
+  taken.push(...root._cards); const under = (x, y) => root._cards.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3]); root._taken = taken; items.sort((a, b) => Number(b.dataset.p) - Number(a.dataset.p));
   items.forEach((el, rank) => {
     const hide = () => { if (el._on !== 0) { el._on = 0; el.style.opacity = 0; el.style.pointerEvents = 'none'; } };
     const a = world.anchor(el.dataset.eq, el.dataset.cmp || null, v, el.dataset.pc || null); if (!a) { hide(); return; } a.project(camera); if (a.z > 1 || Math.abs(a.x) > 1.02 || Math.abs(a.y) > 1.02) { hide(); return; }
-    const x = (a.x * 0.5 + 0.5) * size.width; const y = (-a.y * 0.5 + 0.5) * size.height; const w = el._w || (el._w = el.offsetWidth); const h = el._h || (el._h = el.offsetHeight); const L = Math.max(4, Math.min(size.width - w - 4, x - 14));
+    const x = (a.x * 0.5 + 0.5) * size.width; const y = (-a.y * 0.5 + 0.5) * size.height; if (under(x, y)) { hide(); return; } const w = el._w || (el._w = el.offsetWidth); const h = el._h || (el._h = el.offsetHeight); const L = Math.max(4, Math.min(size.width - w - 4, x - 14));
     // The height used last time is tried first, so plates do not jump about while the camera moves.
     const tries = el._o ? [el._o, ...STEPS] : STEPS; const free = (o) => { const T = y - h - o; return T >= top && !taken.some((r) => L < r[2] + 4 && L + w > r[0] - 4 && T < r[3] + 3 && T + h > r[1] - 3); };
     // Better still if it hides nobody's anchor and its leader crosses no plate.

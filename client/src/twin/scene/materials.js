@@ -47,6 +47,13 @@ export function thermal(t) {
   return hsl(...p).lerp(hsl(...q), THREE.MathUtils.clamp((t - t0) / (t1 - t0), 0, 1));
 }
 
+/** Infrared palette for the whole plant, cool to hot. The steps are uneven on purpose: most skins lie between 30 and 120 °C. */
+export const IR = [[20, 232, 0.5, 0.12], [40, 246, 0.5, 0.31], [60, 276, 0.6, 0.41], [80, 306, 0.68, 0.45], [100, 336, 0.8, 0.5], [150, 8, 0.86, 0.5], [200, 23, 0.95, 0.52], [300, 38, 1, 0.55], [400, 50, 1, 0.7], [500, 56, 1, 0.94]];
+export function infrared(t) {
+  const n = IR.length - 1; const k = THREE.MathUtils.clamp(IR.findIndex((q) => q[0] >= t), t >= IR[n][0] ? n : 1, n); const [a, ...p] = IR[k - 1]; const [b, ...q] = IR[k];
+  return hsl(...p).lerp(hsl(...q), THREE.MathUtils.clamp((t - a) / (b - a), 0, 1));
+}
+
 /** Sky, light and exposure for the two themes: light = hazy working day, dark = last light with the plant lit. */
 export function mood(dark) {
   return dark ? {

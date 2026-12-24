@@ -2,12 +2,14 @@
 // number comes from. Every level answers what it is, how it is, why, and what
 // to do next, and every step moves the camera with it.
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronRight, FlaskConical, Search, Sparkles, Wrench } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, FlaskConical, Search, Sparkles, Wrench, Flame, OctagonPause } from 'lucide-react';
 import { KV, SEV_TONE, StatusChip } from '../../components/ui';
 import { AssetAI } from '../../components/Assets';
 import { Lines, Mini, RAG_VAR, RangeBar } from './charts';
 import { deepOf } from '../model/deep';
 import { band, kpiAt, num, trendOf } from '../model/signals';
+import { RUN, canStop } from '../model/stops';
+import { skins } from '../model/thermal';
 import { Causes, Piece, Pieces, Suspects } from './Parts';
 
 export const TYPE_TONE = { Predict: 'ai', Optimise: 'success', Detect: 'warning', Vision: 'info', GenAI: 'ai' };
@@ -53,6 +55,7 @@ function Plant({ x }) {
         <section className="dt-sec"><div className="astk-eyebrow">S!aP intelligence layer</div><h2 className="panel-title">AI across {data.plantName}</h2>
           <div className="twin-ai-stats"><div><b>{data.aiSummary.models}</b><span>models live</span></div><div><b>{data.aiSummary.open}</b><span>open advisories</span></div><div><b>₹{num(data.aiSummary.impactLakhMonth, 0)}L</b><span>at stake / month</span></div></div>
           <div className="dt-chips">{Object.entries(data.aiSummary.types).map(([k, n]) => <StatusChip key={k} tone={TYPE_TONE[k] || 'ai'}>{n} {k}</StatusChip>)}</div>
+          {x.run && <p className="dt-runs">{Object.keys(RUN).map((k) => [k, Object.values(x.run).filter((q) => q.s === k).length]).filter(([, q]) => q).map(([k, q]) => <span key={k}><i className={`run-${k}`} /> {q} {RUN[k][0].toLowerCase()}</span>)}</p>}
           <button type="button" className="app-control-btn btn-sm" onClick={startWalk}>Take the process tour <ArrowRight size={12} /></button>
         </section>
       )}
@@ -91,12 +94,19 @@ export function Deep({ e, st, onProbe, note }) {
   const probe = (v) => { setCur(v); onProbe?.(v == null ? null : (v - (d.x.min || 0)) / (d.x.max - (d.x.min || 0))); };
   return <section className="dt-sec"><h3>{d.title} <StatusChip tone="info">Calculated</StatusChip></h3>{d.charts.map((c) => <div key={c.title}><h4>{c.title}</h4><Lines series={c.series} x={d.x} unit={c.unit} dp={c.dp} height={148} cursor={cur} onCursor={probe} /></div>)}<p className="dt-read-line">{d.read}</p><p className="dt-note">{note || `Move along the chart to see the place on the model. The curve is a process model fixed to live readings: ${d.pins[0].toLowerCase()}${d.pins.slice(1)}.`}</p></section>;
 }
+const HOW = { measured: 'live sensor', calculated: 'worked out', typical: 'typical value' };
+/** Thermal view: how hot the outside of each part is, and where the figure comes from. */
+function Skins({ e, st }) {
+  const rows = [...skins(e, st.downH)].sort((a, b) => b.t - a.t); const top = Math.max(120, rows[0].t);
+  return <section className="dt-sec"><h3><Flame size={13} /> Surface temperature</h3><ul className="dt-skins">{rows.map((r) => <li key={r.id} className={r.hi && r.t > r.hi ? 'is-bad' : ''}><span>{r.name}</span><b>{num(r.t, 0)} °C</b><small>{HOW[r.how]}{r.hi ? `, limit ${r.hi} °C` : ''}</small><i style={{ width: `${(r.t / top) * 100}%` }} /></li>)}</ul><p className="dt-note">The outside of the machine, as an infrared camera would see it. Figures marked “worked out” use the live temperature inside and the usual heat loss through the lining.</p></section>;
+}
 function Machine({ x, e }) {
   const { data, go, st, onProbe, setMode, plant } = x; const a = data.whatif.assets.find((q) => q.id === e.assetId) || null; const soon = a && !a.beyond;
   return (
     <>
-      <section className="dt-sec"><div className="dt-plate"><div><span className="dt-code">{e.code}</span><StatusChip tone={RAG_TONE[e.rag] || 'neutral'}>{RAGS[e.rag] || 'No data'}</StatusChip></div><h2 className="panel-title">{e.name}</h2><KV items={e.spec} /></div></section>
+      <section className="dt-sec"><div className="dt-plate"><div><span className="dt-code">{e.code}</span><StatusChip tone={RAG_TONE[e.rag] || 'neutral'}>{RAGS[e.rag] || 'No data'}</StatusChip></div>{x.run?.[e.id] && <div className="dt-run"><i className={`run-${x.run[e.id].s}`} /><b>{RUN[x.run[e.id].s][0]}</b><span>{x.run[e.id].buf || (x.run[e.id].s === 'run' && !x.run[e.id].text ? '' : x.run[e.id].text)}</span>{x.onStop && canStop(e) && <button type="button" className="app-control-btn btn-sm" onClick={() => x.onStop(e)}><OctagonPause size={12} /> Play a stop</button>}</div>}<h2 className="panel-title">{e.name}</h2><KV items={e.spec} /></div></section>
       <section className="dt-sec"><h3>Parts <small>select one to go inside</small></h3><ul className="dt-list">{e.comps.map((c, i) => { const s = c.signals.find((q) => q.rag === c.rag && q.rag !== 'normal') || c.signals[0]; return <li key={c.id}><button type="button" onClick={() => go({ zone: e.zone, eq: e.id, cmp: c.id })}><span className="dt-no">{no(i)}</span><Dot rag={c.rag} /><span className="grow"><b>{c.name}</b><small>{s ? `${s.label} ${val(s)} ${s.unit || ''}` : ''}</small></span>{s && <Mini pts={trendOf(s, `${plant}|${e.id}`)} lo={s.lo} hi={s.hi} rag={s.rag} w={56} h={20} />}<ChevronRight size={13} /></button></li>; })}</ul></section>
+      {x.heat && <Skins e={e} st={st} />}
       <Suspects x={x} e={e} />
       <Deep e={e} st={st} onProbe={onProbe} />
       {a && <section className="dt-sec"><h3>Remaining life <StatusChip tone="ai">Predict</StatusChip></h3><p className="dt-read-line">{soon ? <>The model expects <b>{a.name.toLowerCase()}</b> to fail in about <b>{a.days} days</b> (between {a.low} and {a.high}).</> : <>No failure expected for <b>{a.name.toLowerCase()}</b> within a year.</>} Health is {num(a.health, 0)} out of 100.</p>

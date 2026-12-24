@@ -18,6 +18,7 @@ const TIME = require('./time');
 const RCA = require('./rca');
 const WHATIF = require('./whatif');
 const YARD = require('./yard');
+const EVENTS = require('./events');
 
 const OVERLAYS = [
   { key: 'health', label: 'Health' }, { key: 'process', label: 'Process' }, { key: 'quality', label: 'Quality' },
@@ -153,7 +154,7 @@ function detail(pid, zones, adv) {
   const zoneKpis = Object.fromEntries(zones.map((z) => [z.id, Object.fromEntries(Object.entries(ZONE_KPIS[z.id] || {}).map(([o, l]) => [o, l.filter((id) => applies(id, pid))]))]));
   const kpiIds = [...new Set([...Object.values(zoneKpis).flatMap((o) => Object.values(o).flat()), ...HEADLINE.filter((id) => applies(id, pid)), ...equipment.flatMap((e) => e.comps.flatMap((c) => c.signals.map((s) => s.kpi).filter(Boolean)))])];
   const out = {
-    equipment, paths: EQ.PATHS, zoneKpis, time: TIME.build(pid, kpiIds), kpiMeta: TIME.meta(kpiIds), headline: HEADLINE.filter((id) => applies(id, pid)), whatif: WHATIF.baseline(pid),
+    equipment, paths: EQ.PATHS, zoneKpis, time: TIME.build(pid, kpiIds), kpiMeta: TIME.meta(kpiIds), headline: HEADLINE.filter((id) => applies(id, pid)), whatif: WHATIF.baseline(pid), events: EVENTS.build(pid, adv, zoneIds),
     incidents: adv.map((a) => {
       const zs = (ADV_ZONES[a.key] || []).filter((z) => zoneIds.includes(z) && (!a.zone || a.zone === z));
       return {

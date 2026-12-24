@@ -28,7 +28,7 @@ Route: `/twin` (menu item: Digital twin). Data: `GET /api/twin?plant=ID`, descri
 | `TwinPlan.js` | The small zone map. Used by `pages/Command.js` as the command centre's mini map, so keep its props (`zones`, `flow`, `overlay`, `selected`, `onSelect`, `compact`) and its default export. |
 | `twin.css` | Every twin style rule. Imported by `Twin.js` and `TwinPlan.js`. |
 | `scene/` | The 3D plant, no React. `world.js` owns the scene. `machines.js`, `pyro.js` and `utilities.js` build the machines from `parts.js` (motors, gearboxes, fans, valves, ladders, stairs). `packing.js` is the packing plant. `site.js` is the ground plan and conveyors of the standard plants; `gudipadu.js`, `gudipaduLand.js` and `gudipaduPlant.js` are the surveyed Gudipadu works. `shots.js` says how the camera frames each part and whether the machine opens. `bench.js` is the workbench where a part is taken apart, `assemblies.js` the 46 assemblies it can show. `detail.js` makes the surface textures and weathering, `materials.js` holds every physical colour (HSL), `kit.js` the building helpers. |
-| `model/` | Calculations, no React and no DOM. `whatif.js` the what-if model, `playbooks.js` the ready-made cases, `say.js` the typed-scenario reader, `answer.js` the twin's own answers, `deep.js` the curves inside a machine, `anatomy.js` the pieces of every assembly and how each fails, `rootcause.js` the ranking of likely causes, `trucks.js` and `lanes.js` the lorry simulation, `signals.js` shared helpers. |
+| `model/` | Calculations, no React and no DOM. `whatif.js` the what-if model, `playbooks.js` the ready-made cases, `say.js` the typed-scenario reader, `answer.js` the twin's own answers, `deep.js` the curves inside a machine, `anatomy.js` the pieces of every assembly and how each fails, `rootcause.js` the ranking of likely causes, `trucks.js` and `lanes.js` the lorry simulation, `stops.js` the played stop, `thermal.js` surface temperatures, `events.js` the marks on the time machine, `signals.js` shared helpers. |
 | `panels/` | The side panel, the dock under the stage and the cards. |
 
 ## The what-if model
@@ -63,6 +63,17 @@ Every part opens on a workbench as a set of pieces: bearings, seals, bolts, line
 - Pieces, sizes and torques are typical for the machine type, not Sagar's. Replace them with Sagar's parts list and breakdown history.
 
 To add an assembly: add it to `anatomy.js`, draw it in `BENCH` with the same piece ids, and point the part at it in `OF`.
+
+## Thermal view
+
+`model/thermal.js` gives the outside of every part a temperature: from a live sensor on that surface, worked out from a live temperature inside, or a typical value. The panel says which. `World.warm()` hands them to the machine's shader as up to eight boxes (`irGroup` in `scene/detail.js`); `infra.value` turns the view on for every surface at once. The palette is `IR` in `scene/materials.js`; the legend in `Twin.js` and `twin.css` must follow it. A machine's thermal values must be set before its first picture, because the shader takes them when it is built.
+
+## A played stop
+
+- `model/stops.js` has it all, without React. `newStop()` freezes the plant at the start, `advance()` is one tick, `press()` moves the request on, `now()` reads the stage and the losses, `patch()` gives the equipment tree as it reads during the stop.
+- Who waits: the plant is a chain of units with a stock between each pair. Clinker and cement stocks are live. The blending silo (20 h of kiln feed when full) and the limestone pile (5 days) are assumed: replace `MEAL_H` and `PILE_H` when the tonnes are known.
+- Repair hours are those of predictive maintenance (`server/sim/assets.js`), with 12 h for the crusher and 6 h for the packers as typical values.
+- A request closes only after the reading that tripped has stayed inside its limit for `HOLD` hours. A repair cut short does not settle, and the request stays open.
 
 ## Ground, planting, lorries and bags
 

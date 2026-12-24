@@ -215,7 +215,7 @@ export class Kit {
       hold.add(rotor); g.add(hold); for (const [k, s] of Object.entries(p.subs)) { const q = new THREE.Group(); q.position.set(...s.at); if (s.rot) q.rotation.set(...s.rot); const r = new THREE.Group(); q.add(r); hold.add(q); subs[k] = r; }
       const list = [];
       for (const [key, bin] of p.bins) {
-        const [m, inner, cut, fine, where] = key.split('|'); const mat = mats[inner === '1' && cut !== '1' ? `${m}In` : m] || mats[m]; const mesh = new THREE.Mesh(bin.geometry(m), mat); const solid = m === 'std' || m === 'grate' || m === 'base';
+        const [m, inner, cut, fine, where] = key.split('|'); const mat = mats[inner === '1' && cut !== '1' ? `${m}In` : m] || mats[m]; const mesh = new THREE.Mesh(bin.geometry(m), mat); const solid = m === 'std' || m === 'grate' || m === 'base' || m.startsWith('duct');
         mesh.castShadow = solid && inner === '0'; mesh.receiveShadow = m !== 'glow'; mesh.userData = { part: p.key, inner: inner === '1', fine: fine === '1' }; (where === 'r' ? rotor : where ? subs[where.slice(2)] : hold).add(mesh); list.push(mesh);
       }
       for (const [mesh, o] of p.extra) { mesh.userData = { ...mesh.userData, part: p.key, inner: !!o.inner, own: true }; (o.sub ? subs[o.sub] : o.spin ? rotor : hold).add(mesh); list.push(mesh); }

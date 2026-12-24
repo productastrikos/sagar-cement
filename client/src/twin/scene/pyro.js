@@ -75,7 +75,7 @@ export function kiln(K, eq) {
     tray(K, [[xa, y - 0.35, z + 0.95], [xb, y - 0.35, z + 0.95]]); const mx = X(0.63); K.rod([mx, 0, z + 9 * f], [mx, cy, z + 9 * f], 0.14, 'zinc', { seg: 12 }).box(1.3, 0.12, 1.3, mx, 0, z + 9 * f, 'concrete').box(0.8, 0.6, 1.1, mx, cy, z + 9 * f, 'white').box(0.5, 0.3, 0.03, mx, cy + 0.15, z + 9 * f - 0.56, 'black'); K.sign('KILN SHELL SCANNER', 1.6, 0.22, mx, cy + 0.66, z + 9 * f + 0.56, { bg: 'motor', fine: 1 }); }
 
   const ctx = canvas.getContext('2d');
-  const paint = (st, on) => { skinMesh.userData.off = !on; skinMesh.visible = on; if (!on) return; const T = shellTemp(st.shell ?? 4, st.bzt ?? 1440); for (let i = 0; i < 128; i++) for (let j = 0; j < 32; j++) { ctx.fillStyle = `#${thermal(T(i / 127, j / 31)).getHexString()}`; ctx.fillRect(i * 2, j * 2, 2, 2); } tex.needsUpdate = true; };
+  const paint = (st, on, pal = thermal, cool = 1) => { skinMesh.userData.off = !on; skinMesh.visible = on; if (!on) return; const T = shellTemp(st.shell ?? 4, st.bzt ?? 1440); for (let i = 0; i < 128; i++) for (let j = 0; j < 32; j++) { ctx.fillStyle = `#${pal(32 + (T(i / 127, j / 31) - 32) * cool).getHexString()}`; ctx.fillRect(i * 2, j * 2, 2, 2); } tex.needsUpdate = true; };
   return {
     own: [heatMat], paint, top: cy + R + 2, view: { dir: [0.3, 0.3, 1], fit: len * 0.4 }, cutZ: R * 0.12, cutTilt: true,
     anchors: { shell: [X(0.76), yAt(0.76) + R + 0.5, 0], burner: [X(1) + 4 * f, yAt(1) + 2, 0], bed: [X(0.6), yAt(0.6) - R * 0.3, R * 0.6], drive: [X(gx) + 5 * f, yAt(gx) + py + 1.6 * f, pz + f], tyres: [X(0.1), yAt(0.1) - R - 0.4 * f, R], inlet: [X(0), yAt(0) + R + 1.5, 0] },

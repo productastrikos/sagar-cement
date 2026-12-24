@@ -6,8 +6,9 @@ import { Kit, surfaces } from './kit';
 import { builderOf, siteOf } from './builders';
 import { connectors, buildConnectors, buildSite } from './site';
 import { Fleet, prepare } from './trucks';
-import { mood, skyMaterial, tokenColor, colorOf, RUST, BARE } from './materials';
-import { detailed, weather } from './detail';
+import { mood, skyMaterial, tokenColor, colorOf, infrared, RUST, BARE } from './materials';
+import { detailed, infra, irGroup, weather } from './detail';
+import { cooled, skins } from '../model/thermal';
 import { rng } from '../model/signals';
 import { OVER, shotOf } from './shots';
 import { Bench } from './bench';
@@ -27,13 +28,16 @@ export class World {
     this.c = { normal: t('app-success'), warning: t('app-warning'), critical: t('app-danger'), none: t('app-text-faint'), accent: t('app-accent'), teal: t('app-teal'), violet: t('app-violet'), advisory: t('app-advisory') };
     this.state = { sel: {}, view: 'solid', isolate: false, layers: {}, rags: {}, live: {}, flow: [], motion: true };
     weather.uDustC.value.copy(this.mood.dust); weather.uRust.value.copy(RUST); weather.uBare.value.copy(BARE); this.focus = { p: new V3(0, 4, -22), d: 480 };
-    this.lights(); this.siteMats = surfaces();
+    this.lights(); this.siteMats = surfaces(); const skin = (S, t) => { const g = irGroup(t); for (const x of Object.values(S)) if (x.userData.detailed) x.userData.ir = g; };
+    skin(this.siteMats, 39);
     this.site = real ? real.build(this.mood, this.siteMats) : buildSite(this.mood, this.siteMats, type); this.root.add(this.site); this.flora = []; this.site.traverse((o) => { if (o.userData.tick) this.flora.push(o.userData.tick); });
     for (const eq of equipment) this.addEquipment(eq);
-    this.links = (real || { connectors }).connectors(equipment, type); this.linkMats = surfaces(); this.linkBuilt = buildConnectors(this.links, this.linkMats); this.lanes = this.linkBuilt.lanes; this.root.add(this.linkBuilt.root); this.linkGhost = 1; this.fines = []; for (const o of [this.site, this.linkBuilt.root]) o.traverse((x) => { if (x.userData.fine) { x.visible = false; this.fines.push(x); } });
+    this.links = (real || { connectors }).connectors(equipment, type); this.linkMats = surfaces(); skin(this.linkMats, 42); this.linkBuilt = buildConnectors(this.links, this.linkMats); this.lanes = this.linkBuilt.lanes; this.root.add(this.linkBuilt.root); this.linkGhost = 1; this.fines = []; for (const o of [this.site, this.linkBuilt.root]) o.traverse((x) => { if (x.userData.fine) { x.visible = false; this.fines.push(x); } });
     this.traffic = new Fleet({ equipment, yard, plant, ground: real?.LANES.ground, sunDir: this.sunDir, dark, c: this.c }); this.root.add(this.traffic.group); this.posts = ['gate', 'packing'].map((z) => [...this.handles.values()].find((h) => h.eq.zone === z));
     this.plumes(); this.streams = this.makeStreams(); this.probe = this.makeProbe();
     this.bench = new Bench(this.c); this.root.add(this.bench.root);
+    // A stopped machine sends rings of light over the ground, so it is found at once from any side.
+    this.alarm = new THREE.Mesh(new THREE.RingGeometry(0.968, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.c.critical, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); this.alarm.renderOrder = 3; this.alarm.visible = false; this.alarm2 = this.alarm.clone(); this.alarm2.material = this.alarm.material.clone(); this.root.add(this.alarm, this.alarm2);
     this.root.updateMatrixWorld(true);
     for (const h of this.handles.values()) this.footprint(h);
     this.shadowDirty = 3;
@@ -65,6 +69,7 @@ export class World {
     /* The cut face looks along the machine's own front (+z, or `cutRy` away from it), wherever the machine is turned. */ const face = new V3(0, 0, 1).applyAxisAngle(UP, ry + (api.cutRy || 0)); const front = Math.max(...[box.min.x, box.max.x].flatMap((x) => [box.min.z, box.max.z].map((z) => x * face.x + z * face.z))) + 2; const cz = face.dot(root.position) + (api.cutZ ?? 0);
     const planes = [new THREE.Plane(face.clone().negate(), front), ...(api.openTop ? [new THREE.Plane(new V3(0, -1, 0), box.max.y + 2)] : [])];
     const h = { eq, api, built, root, mats, move, near: false, fines: [], cut: [mats.std, mats.grate, mats.glow, mats.glass, mats.belt, ...(mats.sign ? [mats.sign] : []), ...own], all: [...all], box, proxy, planes, cz, front, ry, cur: { op: 1, cut: 0, out: 0, x: 0 }, inner: false, tint: new THREE.Color(0, 0, 0) };
+    h.ir = irGroup(40); for (const m of h.all) if (m.userData.detailed) m.userData.ir = h.ir; // before the first picture: the shader takes its values then
     root.traverse((o) => { if (o.userData.inner || o.userData.fine) o.visible = false; if (o.userData.fine) h.fines.push(o); });
     api.recolor?.({}); api.paint?.({}, false);
     this.handles.set(eq.id, h); this.root.add(root); this.root.add(proxy);
@@ -81,7 +86,7 @@ export class World {
 
   /* ── Moving material ─────────────────────────────────────────────────── */
   stepFlows(dt, quiet) {
-    const { flow, trace, layers, motion } = this.state; const on = layers.flow !== false && !quiet;
+    const { flow, trace, layers, motion } = this.state; const on = layers.flow !== false && !quiet && !this.ir;
     for (const L of this.lanes) {
       const f = flow.find((x) => x.from === L.c.from && x.to === L.c.to); const bad = f && f.state !== 'normal'; const rate = this.state.rates?.[L.c.to] ?? 1; const traced = trace ? trace.has(L.c.from) && trace.has(L.c.to) : null; const col = traced ? this.c.accent : bad ? this.c[f.state] : null;
       if (L.belt) { if (motion) L.move.value = (L.move.value + dt * 2 * rate) % 13; L.mat.emissive.copy(col || this.c.none); L.mat.emissiveIntensity = on && col ? (traced ? 0.75 : 0.4) : 0; } else { const u = L.mat.uniforms; L.mat.visible = on; u.c.value.copy(col || this.c.teal); u.a.value = (traced === false ? 0.04 : col ? 0.75 : 0.26) * this.linkGhost; if (motion) u.t.value = (u.t.value + dt * 0.45 * rate) % 1; }
@@ -110,12 +115,12 @@ export class World {
 
   /* ── State from the page ─────────────────────────────────────────────── */
   set(next) {
-    const p = this.state; this.state = { ...p, ...next }; const s = this.state; this.takeApart();
+    const p = this.state; this.state = { ...p, ...next }; const s = this.state; this.takeApart(); this.thermalView(!!s.layers.heat && !this.bench.on);
     if (p.sel?.eq !== s.sel?.eq || p.sel?.cmp !== s.sel?.cmp || p.view !== s.view) this.highlight();
     for (const h of this.handles.values()) {
-      const st = s.live[h.eq.id] || {}; const key = `${Math.round(st.bzt || 0)}|${Math.round((st.shell || 0) * 2)}|${Math.round((st.redRiver || 0) / 2)}|${Math.round(st.level || 0)}|${st.stopped ? 1 : 0}`; const th = !!s.layers.heat;
+      const st = s.live[h.eq.id] || {}; const key = `${Math.round(st.bzt || 0)}|${Math.round((st.shell || 0) * 2)}|${Math.round((st.redRiver || 0) / 2)}|${Math.round(st.level || 0)}|${st.stopped ? 1 : 0}`; const th = !!s.layers.heat; const wk = th ? `${key}|${Math.round((st.downH || 0) * 20)}` : '';
       if (h.liveKey !== key) { h.liveKey = key; h.api.recolor?.(st); }
-      if (h.api.paint && h.heatKey !== `${th}|${th ? key : ''}`) { h.heatKey = `${th}|${th ? key : ''}`; h.api.paint(st, th); }
+      if (h.heatKey !== wk) { h.heatKey = wk; if (th) this.warm(h, st); h.api.paint?.(st, th, infrared, cooled(h.eq.model, st.downH || 0)); }
       const rag = s.eqRags?.[h.eq.id] ?? s.rags[h.eq.zone]; const col = rag ? this.c[rag] : this.c.none; h.rag = rag; h.ring.material.color.copy(col); h.beam.visible = !!s.marks?.has(h.eq.id) && !s.sel.eq;
     }
   }
@@ -143,8 +148,28 @@ export class World {
     this.lineMat = this.lineMat || new THREE.LineBasicMaterial({ color: this.c.accent, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false }); this.marks = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), this.lineMat); this.marks.renderOrder = 21; this.marks.userData.hi = true; P.group.add(this.marks);
   }
 
+  /* ── Thermal view of the whole plant ─────────────────────────────────── */
+  /** Each machine carries up to eight warm boxes, one per part, at the temperature of that part's outside. */
+  warm(h, st) {
+    if (!h.warm) { h.warm = h.eq.comps.map((c) => { const P = h.built.parts[c.part]; const at = P?.group.position.clone(); if (P) P.group.position.set(0, 0, 0); const b = this.partBox(P); if (P) P.group.position.copy(at); return b.isEmpty() ? null : { P, c: b.getCenter(new V3()), e: b.getSize(new V3()).multiplyScalar(0.5).addScalar(0.15) }; }); }
+    const T = skins(h.eq, st.downH); let n = 0; h.hotAt = []; const at = [...T.keys()].filter((i) => h.warm[i]).sort((a, b) => T[b].t - T[a].t).slice(0, 8);
+    for (const i of at) { h.ir.uHC.value[n].copy(h.warm[i].c); h.ir.uHE.value[n].copy(h.warm[i].e); h.ir.uHT.value[n] = T[i].t; h.hotAt.push(h.warm[i]); n += 1; }
+  }
+  /** Turn the camera into an infrared one: sky and trees go cold and dark, flow lines and status marks step back. */
+  thermalView(on) {
+    if (this.ir === on) return; this.ir = on; const m = this.mood; const U = this.sky.material.uniforms; const cold = infrared(20);
+    if (!this.day) { this.day = ['top', 'mid', 'low', 'fog', 'hill'].map((k) => [m[k], m[k].clone()]); this.dayCloud = U.cl.value; this.daySun = U.sc.value; this.plain = new Map(); }
+    const dim = { 0: 0.25, 1: 0.45, 2: 0.7, 3: 0.7, 4: 0.8 }; this.day.forEach(([c, was], i) => c.copy(on ? cold : was).multiplyScalar(on ? dim[i] : 1)); U.cl.value = on ? 0 : this.dayCloud; U.sc.value = on ? new THREE.Color(0, 0, 0) : this.daySun;
+    if (on) this.root.traverse((o) => { for (const x of [].concat(o.material || [])) if (x.isMeshStandardMaterial && !x.userData.detailed && !this.plain.has(x)) this.plain.set(x, [x.color.clone(), x.emissive.clone(), x.emissiveIntensity, x.envMapIntensity]); });
+    const leaf = infrared(27); for (const [x, [c, e, k, v]] of this.plain) { if (on) { x.color.copy(leaf).multiplyScalar(0.35); x.emissive.copy(leaf); x.emissiveIntensity = 0.62; x.envMapIntensity = 0.1; } else { x.color.copy(c); x.emissive.copy(e); x.emissiveIntensity = k; x.envMapIntensity = v; } }
+    this.root.traverse((o) => { if (o.isInstancedMesh && o.material.blending === THREE.AdditiveBlending) o.visible = !on; }); // pools of lamp light are not heat
+    for (const x of [this.siteMats.glow, this.linkMats.glow, ...[...this.handles.values()].map((h) => h.mats.glow)]) x.color.setScalar(on ? 0.12 : 1);
+    if (this.plume) { this.dayPlume = this.dayPlume || this.plume.material.uniforms.c.value; this.plume.material.uniforms.c.value = on ? infrared(66) : this.dayPlume; }
+  }
+
   /* ── Every frame ─────────────────────────────────────────────────────── */
   tick(dt, camera, target) {
+    infra.value = this.ir && !this.bench.on ? 1 : 0;
     if (target) { this.focus.p.copy(target); this.focus.d = camera.position.distanceTo(target); this.fitSun(); } const close = this.focus.d < 175; if (close !== this.close) { this.close = close; for (const o of this.fines) o.visible = close; }
     for (const f of this.flora) if (f(camera, this.time, this.focus)) this.shadowDirty = Math.max(this.shadowDirty, 1);
     if (this.bench.on) { this.time += dt; if (this.bench.tick(dt, this.state.apart ?? 1, this.state.motion)) this.shadowDirty = Math.max(this.shadowDirty, 1); this.sky.position.copy(camera.position); return; }
@@ -156,7 +181,7 @@ export class World {
       let op = 1; if (sel && !me) op = s.isolate ? 0 : !pair && this.blocks(h, sel) ? 0 : 1; if (s.trace && !sel) op = s.trace.has(h.eq.zone) ? 1 : 0.28;
       const was = c.op + c.cut + c.x + c.out; c.op = ease(c.op, op, dt, 6); c.cut = ease(c.cut, view === 'cut' ? 1 : 0, dt, 3.2); c.x = ease(c.x, view === 'xray' ? 1 : 0, dt, 5); c.out = ease(c.out, view === 'explode' ? 1 : 0, dt, 3.4);
       for (const k of ['op', 'cut', 'x', 'out']) if (Math.abs(c[k] - Math.round(c[k])) < 0.004 && k !== 'op') c[k] = Math.round(c[k]);
-      const moved = Math.abs(was - (c.op + c.cut + c.x + c.out)) > 1e-4; h.root.visible = c.op > SHORT; h.ring.visible = h.root.visible && s.layers.status !== false;
+      const moved = Math.abs(was - (c.op + c.cut + c.x + c.out)) > 1e-4; h.root.visible = c.op > SHORT; h.ring.visible = h.root.visible && s.layers.status !== false && !this.ir; if (this.ir && h.hotAt && (c.out > 0 || h.apart)) { h.apart = c.out > 0; h.hotAt.forEach((w, i) => { h.ir.uHC.value[i].copy(w.P.group.position).applyAxisAngle(UP, h.ry).add(w.c); }); }
       const inner = c.cut > SHORT || c.x > SHORT || c.out > SHORT; if (inner !== h.inner) { h.inner = inner; h.root.traverse((o) => { if (o.userData.inner) o.visible = inner && (!o.userData.fine || h.near); }); if (me) this.highlight(); }
       const near = h.root.visible && h.box.distanceToPoint(camera.position) < NEAR; if (near !== h.near) { h.near = near; for (const o of h.fines) o.visible = near && (!o.userData.inner || h.inner); this.shadowDirty = Math.max(this.shadowDirty, 1); }
       if (moved || h.fresh !== 1) {
@@ -167,14 +192,15 @@ export class World {
         for (const p of Object.values(h.built.parts)) p.group.position.copy(p.out).multiplyScalar(c.out);
       }
       const hot = h.eq.id === s.hover && !me; for (const m of [h.mats.std, h.mats.grate]) { m.emissive.copy(this.c.accent); m.emissiveIntensity = ease(m.emissiveIntensity, hot ? 0.1 : 0, dt, 9); } if (mo && !s.live[h.eq.id]?.stopped) h.move.value = (h.move.value + dt * 1.7) % 13;
-      h.ring.material.opacity = me ? 0.9 : (h.rag === 'critical' ? 0.6 + 0.4 * pulse : h.rag === 'warning' ? 0.85 : h.rag ? 0.4 : 0.2) * c.op; if (me) h.ring.material.color.copy(this.c.accent); else h.ring.material.color.copy(h.rag ? this.c[h.rag] : this.c.none);
+      h.ring.material.opacity = me ? 0.9 : (h.rag === 'critical' ? 0.6 + 0.4 * pulse : h.rag === 'warning' ? 0.85 : h.rag ? 0.4 : 0.2) * c.op; if (h.eq.id === s.alarm) { h.ring.visible = h.root.visible; h.ring.material.color.copy(this.c.critical); h.ring.material.opacity = 0.7 + 0.3 * pulse; } else if (me) h.ring.material.color.copy(this.c.accent); else h.ring.material.color.copy(h.rag ? this.c[h.rag] : this.c.none);
       if (h.beam.visible) h.beam.material.uniforms.t.value = mo ? this.time : 0;
       if (h.root.visible) h.api.tick?.(real, this.time, s.live[h.eq.id] || {}, mo, camera);
     }
     const lg = sel ? (s.isolate ? 0 : s.sel.cmp ? 0 : s.view === 'solid' ? 0.5 : 0.05) : s.trace ? 0.75 : 1; this.linkGhost = ease(this.linkGhost, lg, dt, 5); this.linkBuilt.root.visible = this.linkGhost > SHORT; for (const m of Object.values(this.linkMats)) { if (m.isShaderMaterial) continue; const tr = this.linkGhost < 0.985; if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = this.linkGhost; m.depthWrite = !tr; }
-    const cast = this.linkGhost > 0.4; if (cast !== this.linkCast) { this.linkCast = cast; this.linkBuilt.root.traverse((o) => { if (o.isMesh && (o.material === this.linkMats.std || o.material === this.linkMats.grate)) o.castShadow = cast; }); this.shadowDirty = 2; }
+    const cast = this.linkGhost > 0.4; if (cast !== this.linkCast) { this.linkCast = cast; this.linkBuilt.root.traverse((o) => { if (o.isMesh && (o.material === this.linkMats.std || o.material.userData.duct || o.material === this.linkMats.grate)) o.castShadow = cast; }); this.shadowDirty = 2; }
     this.stepFlows(real, sel && (s.view !== 'solid' || s.isolate));
     this.stepStreams(sel, real); this.traffic.group.visible = s.layers.traffic !== false && !(sel && s.isolate); if (this.traffic.group.visible) this.traffic.tick(real, camera, { motion: mo, truck: s.truck, routes: s.layers.routes }, ...this.posts);
+    { const h = this.handles.get(s.alarm); [this.alarm, this.alarm2].forEach((a, i) => { a.visible = !!h && h.root.visible; if (!a.visible) return; const k = mo ? (this.time * 0.38 + i * 0.5) % 1 : 0.35 + i * 0.3; const z = h.box.getSize(new V3()); const c = h.box.getCenter(new V3()); const r = Math.max(z.x, z.z) * (0.45 + 0.5 * k) + 3; a.position.set(c.x, 0.7, c.z); a.scale.set(r, 1, Math.max(z.z / z.x > 1 ? r : r * 0.62, 6)); a.material.opacity = 0.95 * (1 - k); }); }
     if (this.plume) { this.plume.visible = s.layers.flow !== false && !(sel && s.isolate); if (mo) this.plume.material.uniforms.t.value = this.time; }
     const pr = s.probe != null && sel?.api.along; this.probe.visible = !!pr; if (pr) { const [x, y, z, r] = sel.api.along(s.probe); this.spot(sel, [x, y, z], this.probe.position); this.probe.scale.setScalar(r * (1 + (mo ? 0.03 * Math.sin(this.time * 5) : 0))); }
     this.sky.position.copy(camera.position);

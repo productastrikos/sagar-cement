@@ -3,7 +3,7 @@
 // quarry. The routes also carry the moving material, so flow follows real paths.
 import * as THREE from 'three';
 import { Kit, route } from './kit';
-import { detailed } from './detail';
+import { detailed, irGroup } from './detail';
 import { Paving, dress, landMaterial, roadMaterial, siteMap, tufts, vegetation } from './land';
 import { colorOf, heat } from './materials';
 import { idOut, kilnHeight, scaleOf, tadStart } from './pyro';
@@ -68,7 +68,8 @@ export function buildConnectors(list, mats) {
       return;
     }
     const m = `flow${i}`; lane.mat = mats[m] = flowMaterial(colorOf('steel')); const bend = c.kind === 'duct' ? c.r * 2.2 : Math.max(0.8, c.r * 5);
-    if (c.kind === 'duct') duct(K, P, c.r, c.hot > 800 ? 'duct' : 'jacket', { bend, legs: c.legs, step: Math.max(3, c.r * 2.4) }); else { K.pipe(P, c.r, c.mat === 'coal' ? 'steelDark' : 'zinc', { bend, seg: 14 }); const R = route(P, bend); for (let k = 1; k < R.length; k++) { const L = R[k].distanceTo(R[k - 1]); if (L > 6) for (let q = 3; q < L; q += 6) { const p = R[k - 1].clone().lerp(R[k], q / L); const d = R[k].clone().sub(R[k - 1]); if (Math.abs(d.y) > L * 0.3) K.band(c.r, 0.05, 0.08, p.x, p.y, p.z, 'steelDark'); else K.between([p.x, p.y, p.z], R[k].toArray(), () => K.band(c.r, 0.05, 0.08, 0, 0, 0, 'steelDark', { axis: 'x' })); } if (L > 8 && Math.abs(R[k].y - R[k - 1].y) < 0.5 && R[k].y < 16) { const d = R[k].clone().sub(R[k - 1]).normalize(); for (let q = 4; q < L; q += 8) { const p = R[k - 1].clone().lerp(R[k], q / L); K.sec([p.x, 0, p.z], [p.x, p.y - c.r - 0.1, p.z], 0.2, 'steelDark').box(0.6, 0.3, 0.6, p.x, 0, p.z, 'concrete').box(Math.abs(d.z) > 0.5 ? 1.2 : 0.16, 0.14, Math.abs(d.z) > 0.5 ? 0.16 : 1.2, p.x, p.y - c.r - 0.16, p.z, 'steelDark'); } } } }
+    // Ducts have their own surface, so the thermal view can show each at the temperature of its skin.
+    if (c.kind === 'duct') { const d = mats[`duct${i}`] = detailed(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, emissiveIntensity: 0 })); d.userData.duct = true; d.userData.ir = irGroup(c.hot ? 32 + (c.hot - 32) * 0.075 : 45); K.with({ m: `duct${i}` }, () => duct(K, P, c.r, c.hot > 800 ? 'duct' : 'jacket', { bend, legs: c.legs, step: Math.max(3, c.r * 2.4) })); } else { K.pipe(P, c.r, c.mat === 'coal' ? 'steelDark' : 'zinc', { bend, seg: 14 }); const R = route(P, bend); for (let k = 1; k < R.length; k++) { const L = R[k].distanceTo(R[k - 1]); if (L > 6) for (let q = 3; q < L; q += 6) { const p = R[k - 1].clone().lerp(R[k], q / L); const d = R[k].clone().sub(R[k - 1]); if (Math.abs(d.y) > L * 0.3) K.band(c.r, 0.05, 0.08, p.x, p.y, p.z, 'steelDark'); else K.between([p.x, p.y, p.z], R[k].toArray(), () => K.band(c.r, 0.05, 0.08, 0, 0, 0, 'steelDark', { axis: 'x' })); } if (L > 8 && Math.abs(R[k].y - R[k - 1].y) < 0.5 && R[k].y < 16) { const d = R[k].clone().sub(R[k - 1]).normalize(); for (let q = 4; q < L; q += 8) { const p = R[k - 1].clone().lerp(R[k], q / L); K.sec([p.x, 0, p.z], [p.x, p.y - c.r - 0.1, p.z], 0.2, 'steelDark').box(0.6, 0.3, 0.6, p.x, 0, p.z, 'concrete').box(Math.abs(d.z) > 0.5 ? 1.2 : 0.16, 0.14, Math.abs(d.z) > 0.5 ? 0.16 : 1.2, p.x, p.y - c.r - 0.16, p.z, 'steelDark'); } } } }
     K.pipe(P, c.r * 1.02 + 0.03, 'steel', { bend, seg: c.kind === 'duct' ? 26 : 12, m });
   });
   const built = K.finish(mats); built.root.traverse((o) => { if (o.isMesh && o.material.isShaderMaterial) o.renderOrder = 4; }); return { root: built.root, lanes };

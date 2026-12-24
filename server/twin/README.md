@@ -12,6 +12,7 @@ Builds the data behind the twin page and the plant command centre. The layout of
 | `equipment.js` | The machines of a plant, their parts and signals, built from live KPIs and the simulation. A plant only gets what it owns (no power block at Jajpur). |
 | `time.js` | The past and forecast of every KPI on the page, for 24 h, 7 days and 30 days. |
 | `rca.js` | The cause-and-effect chain, evidence and actions of each open advisory. |
+| `events.js` | Marks for the time machine: advisories raised, first approvals, lab results outside limits. Read only. In the payload as `events`. |
 | `whatif.js` | The live starting point of the what-if. The what-if itself runs in the browser. |
 | `yard.js` | A short cut of the Yard data (queue, weighbridges, bays, inbound material) that drives the 3D lorries. |
 | `gudipadu.js` | Where Gudipadu's machines really stand. See the end of this file. |
