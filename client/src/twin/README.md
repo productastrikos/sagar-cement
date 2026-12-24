@@ -1,18 +1,80 @@
 # Digital twin: client
 
-The twin shows one plant as a single live model. A procedural 3D scene (or a 2D plan) is coloured by an overlay: health, process, quality, energy, utilities, security or AI forecast. Selecting a zone shows its live KPIs, the AI models running there and its open advisories. The page also has a process walkthrough ("Walk the process") and a replay ("Play the incident", admin only).
+The twin shows one plant as a single live model that you can open down to one signal, rewind and forecast, and test changes on. It works for all six plants.
 
-Route: `/twin` (menu item: Digital twin). Data: `GET /api/twin?plant=ID`, described in `server/twin/README.md`.
+Working on another part of the dashboard? Start with [CHANGES.md](CHANGES.md): what changed, how to link to a machine, and what you can reuse.
+
+Route: `/twin` (menu item: Digital twin). Data: `GET /api/twin?plant=ID`, described in `server/twin/README.md`. The address keeps the view: `plant`, `mode` (`why`, `whatif`), `zone`, `eq`, `cmp`, `pc`, `sig`.
+
+## What the page does
+
+| Part | What it is for |
+|---|---|
+| **Operate** | Plant → zone → machine → part → piece → signal. Each part has its live signals, how it usually fails and what to do. Each signal has its limits, its last 8 hours (illustrative) and where the number comes from. |
+| **Why** | The cause-and-effect chain of each open advisory, step by step on the model, with evidence and actions a person approves. "Follow a tonne" shows when a change here reaches the rest of the plant. |
+| **What-if** | Ready-made playbooks, typed scenarios, levers and disturbances, a plan finder, a timed procedure for the shift, scenario comparison and a report. |
+| **Time machine** | 24 h, 7 days or 30 days, back and ahead. Zone colours follow the chosen moment. Any KPI can be plotted, and a moment can be pinned. |
+| **Guided** | Walk the process, AI patrol (the machines that need attention) and Play the incident (admin only). |
+| **Ask S!a** | Questions about what is on screen. |
 
 ## Files in this folder
 
 | File | What it is |
 |---|---|
 | `index.js` | Default-exports the page. `App.js` lazy-loads it with `import('./twin')`. |
-| `Twin.js` | The page: overlay and view switches, zone list, selected-zone panel, walkthrough, Play the incident, Download page. |
-| `Twin3D.js` | The procedural 3D scene (react-three-fiber). Lazy-loaded by `Twin.js`; falls back to the plan when WebGL is missing. |
-| `TwinPlan.js` | The 2D SVG plan. Also used by `pages/Command.js` as the command centre's mini map, so keep its props (`zones`, `flow`, `overlay`, `selected`, `onSelect`, `compact`) and its default export. |
+| `Twin.js` | The page: state, address, modes, guided tours, reports. |
+| `Twin3D.js` | The canvas: camera, picking, labels, effects, automatic quality. The page shows the plan view when WebGL is missing. |
+| `SiteDrawing.js` | The plan view: a site layout drawing with a top-view symbol for each machine, at its real place in the model. Also what the page shows when WebGL is missing. |
+| `TwinPlan.js` | The small zone map. Used by `pages/Command.js` as the command centre's mini map, so keep its props (`zones`, `flow`, `overlay`, `selected`, `onSelect`, `compact`) and its default export. |
 | `twin.css` | Every twin style rule. Imported by `Twin.js` and `TwinPlan.js`. |
+| `scene/` | The 3D plant, no React. `world.js` owns the scene. `machines.js`, `pyro.js` and `utilities.js` build the machines from `parts.js` (motors, gearboxes, fans, valves, ladders, stairs). `packing.js` is the packing plant. `site.js` is the ground plan and conveyors of the standard plants; `gudipadu.js`, `gudipaduLand.js` and `gudipaduPlant.js` are the surveyed Gudipadu works. `shots.js` says how the camera frames each part and whether the machine opens. `bench.js` is the workbench where a part is taken apart, `assemblies.js` the 46 assemblies it can show. `detail.js` makes the surface textures and weathering, `materials.js` holds every physical colour (HSL), `kit.js` the building helpers. |
+| `model/` | Calculations, no React and no DOM. `whatif.js` the what-if model, `playbooks.js` the ready-made cases, `say.js` the typed-scenario reader, `answer.js` the twin's own answers, `deep.js` the curves inside a machine, `anatomy.js` the pieces of every assembly and how each fails, `rootcause.js` the ranking of likely causes, `trucks.js` and `lanes.js` the lorry simulation, `signals.js` shared helpers. |
+| `panels/` | The side panel, the dock under the stage and the cards. |
+
+## The what-if model
+
+It is a reduced-order process model that runs in the browser, not a trained model. Every relation is one number in `COEF` at the top of `model/whatif.js`, with its meaning next to it; the page lists them under "How the model works". The values are typical for the industry. Replace them with values fitted on plant data when there is any.
+
+- Every result is compared with doing nothing over the same time.
+- The shaded band is 48 runs with every coefficient varied by about ±20%. "Every limit held in N of 48" counts a run only if the plan passes no hard limit at the end, and none on the way that doing nothing would not also pass.
+- The plan finder widens its safety margin until 95% of those runs hold, or reports the best it found.
+- With a quality incident open, the cost of cement that misses its grade is set so that a month of doing nothing costs what the advisory says.
+- A planned repair starts halfway to the earliest predicted failure. Running slowly to spare the machine ends when the repair is done.
+- Rupee values are estimates on simulated data. Nothing writes to the control system.
+
+To add a playbook, add one entry to `BOOKS` in `model/playbooks.js`. To add a lever, add one to `LEVERS` and use it in `solve()`.
+
+## The look
+
+- Machines are drawn grey and weathered, so colour in the interface means status. Lines and corners are square, and figures use a fixed-width face.
+- Equipment codes such as `431-KL2` (area, machine, number) come from `CODE` in `server/twin/equipment.js`. They follow common cement-plant numbering for the demo. Replace them with Sagar's own tag list when there is one.
+- A tag over a machine is a plain nameplate: name, code, and a mark only when something is wrong. The hover card names the signal behind the mark (`model/tag.js`).
+- "Why not 100%?" lists the open advisories by money lost, largest first. The figures are the advisories' own `impactLakh`.
+- Bolts, treads and other small parts carry `fine` and are drawn only near the camera. Foundations use the `base` material, which a cutaway never cuts.
+- To change how a part is framed, edit its entry in `scene/shots.js`. Parts without an entry use their label point.
+
+## Take apart and root cause
+
+Every part opens on a workbench as a set of pieces: bearings, seals, bolts, liners, cards. Parts that sit behind a cover open there by themselves.
+
+- `model/anatomy.js` has one line per piece: quantity, build, failure, three levels of why, how to confirm it, what to do, and the signals that move when it fails (`VIB+` rises, `RUL-` falls). `OFTEN` lists what usually goes first.
+- `scene/assemblies.js` draws each piece under the same id. `mm` is the real size of one drawing unit and feeds the scale bar.
+- `model/rootcause.js` ranks the pieces from live signals: the nearer a signal is to its limit on the failing side, the more it speaks for the piece. It says what to check first. A person confirms the cause.
+- Pieces, sizes and torques are typical for the machine type, not Sagar's. Replace them with Sagar's parts list and breakdown history.
+
+To add an assembly: add it to `anatomy.js`, draw it in `BENCH` with the same piece ids, and point the part at it in `OF`.
+
+## Ground, planting, lorries and bags
+
+- No surface repeats. `scene/detail.js` reads its texture at shifted places and mixes the readings, so a pattern never lines up. Walls and plates keep their joints, with each piece shaded on its own.
+- `scene/land.js` paints a site map from the plant's real roads, yards and planting. The ground shader and the trees both read it, so grass stops where lorries drive. The shader shapes each plant from its own seed.
+- `model/trucks.js` runs every lorry through its journey: gate, empty weighing, call, bay, loading, sheeting, full weighing, seal, out. `model/lanes.js` holds the lanes. `scene/trucks.js` only draws the result.
+- The number queueing, the bay rates and a stopped weighbridge come from `/api/twin`. Standing times run six times faster than at the works (`PACE`); the page says so. Lorry numbers and customers are made up.
+- `scene/bags.js` is the one cement bag: woven tapes, printed face, valve corner and chain-stitched ends. The packers, belts, lorries and the workbench all use it. Thread is modelled on the nearest bags only.
+
+## When there is no language model
+
+`POST /api/sia/ask` replies with `engine: "rules"` or `"fallback"` when no model is configured. The twin then answers from live values with `model/answer.js` and labels the answer that way. Typed what-ifs never use a language model, and the page says which words it could not use.
 
 ## What you may edit
 
@@ -48,3 +110,12 @@ npm run selftest --prefix server   # server checks, includes the twin
 ```
 
 Sign in as `admin` (password `Astrikos2026`). Only `admin` sees Play the incident and Reset demo.
+
+## Gudipadu (GDP)
+
+Gudipadu is drawn as the real plant stands and is the plant the page opens on. The other five keep the generic layout.
+
+- `server/twin/gudipadu.js` holds the machine positions, `scene/gudipadu.js` the ground, roads and sheds, `scene/gudipaduPlant.js` its own machine models.
+- Positions were measured on public satellite images (0.36 m per pixel) and are good to a few metres. Heights were read off Sagar's film. None of this comes from Sagar drawings. The position of the waste-heat boilers is assumed.
+- After moving anything, lay a straight-down render over the satellite view to check it.
+- Light, sky and ground colours are shared with the other plants. Fog only hides the far edge of the terrain.

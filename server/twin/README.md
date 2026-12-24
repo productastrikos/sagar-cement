@@ -9,6 +9,12 @@ Builds the data behind the twin page and the plant command centre. The layout of
 | `index.js` | `require('../twin')` gives everything below in one object. |
 | `twin.js` | `view(plantId)` (the `/api/twin` payload), `command(plantId)` (the command-centre tiles), `zoneFor(advisoryKey, plantId)`, `OVERLAYS`, `DOMAINS`. |
 | `aiTwin.js` | The catalogues: `AI_MODELS` (which S!aP model runs in which zone), `STAGES_INT` and `STAGES_GU` (the process story), `FLOW_INT` and `FLOW_GU` (material flow between zones). |
+| `equipment.js` | The machines of a plant, their parts and signals, built from live KPIs and the simulation. A plant only gets what it owns (no power block at Jajpur). |
+| `time.js` | The past and forecast of every KPI on the page, for 24 h, 7 days and 30 days. |
+| `rca.js` | The cause-and-effect chain, evidence and actions of each open advisory. |
+| `whatif.js` | The live starting point of the what-if. The what-if itself runs in the browser. |
+| `yard.js` | A short cut of the Yard data (queue, weighbridges, bays, inbound material) that drives the 3D lorries. |
+| `gudipadu.js` | Where Gudipadu's machines really stand. See the end of this file. |
 
 Used by: `routes/factory.js` (`GET /api/twin`, `GET /api/command`), `routes/sia.js` (the S!a snapshot), `sim/demo.js` (`zoneFor`), `sim/trust.js` and `sim/selftest.js` (`AI_MODELS`).
 
@@ -45,8 +51,28 @@ Changes needed in any of these go to the repo owner:
   stages:     [ { zone, title, text } ],  // the "Walk the process" steps, in order
   aiSummary:  { models: number, types: { Predict, Optimise, Detect, Vision, GenAI → number },
                 open: number, critical: number, impactLakhMonth: number },
-  note:       string                      // "typical-plant assumptions" disclaimer
+  note:       string,                     // "typical-plant assumptions" disclaimer
+
+  // Added for the full twin page. All optional for other readers.
+  equipment:  [ Equipment ],
+  paths:      { … },                      // how each kind of reading reaches the twin (DCS, gas analyser, camera, …)
+  zoneKpis:   { zoneId → { overlay → [ kpi id ] } },
+  time:       { "24H" | "7D" | "30D" → { label, ahead, now, steps, stepMs, at, kpis: { kpiId → { v: [], lo: [], hi: [] } } } },
+                                          // now = index of the current step in v; lo/hi cover the forecast steps only
+  kpiMeta:    { kpiId → { label, unit, dp, goodUp, th: [warning, critical] } },
+  headline:   [ kpi id ],                 // the tiles under the model
+  whatif:     { … },                      // live values, stocks, strengths, assets and money for the what-if
+  incidents:  [ Incident ],
+  yard:       { … }                       // queue, turnaround, gates, weighbridges, bays, waiting trucks, materials, last 6 hours
 }
+
+Equipment = { id, code, zone, model, name, at: { x, z }, dims, spec: [ [label, text] ], rag, health, daysToFailure, comps: [ Part ] }
+Part      = { id, name, part, rag, signals: [ Signal ], fm: { mode, cause, effect, action, lead } | null }
+Signal    = { id, label, unit, v, dp, lo, hi, rag, src, path, basis, sd, kpi, tag }
+                                          // src = tag | calc | soft; kpi set = opens the KPI drawer
+Incident  = { id, key, title, full, severity, confidence, engine, cause, line, assetId, impactLakh, route, since,
+              zones: [], actions: [ { id, role, text, applied } ], chain: [ { zone, text, lag, known } ], evidence: [] }
+                                          // known = "measured" | "inferred"
 
 Zone = {
   id, name,                               // strings
@@ -89,3 +115,7 @@ npm run selftest --prefix server   # includes the twin checks
 ```
 
 Quick look at the payload: sign in (`POST /api/auth/login`, user `admin`, password `Astrikos2026`), then `GET /api/twin?plant=MTP` with the returned token as a Bearer header.
+
+## Gudipadu
+
+`gudipadu.js` puts the shared machine list where Gudipadu's machines really are, and adds the bag house, waste-heat boilers and solar field as separate machines. Positions are metres east and north of 15.0753° N, 77.98115° E, measured on public satellite images.

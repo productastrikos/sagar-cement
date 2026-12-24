@@ -1,23 +1,41 @@
-// Digital twin — the plant as one live model. A procedural 3D scene (lazy
-// loaded, orbit with mouse or touch) or a 2D plan, coloured by an overlay:
-// health, process, quality, energy, utilities or security. Selecting a zone
-// shows its live KPIs and open advisories and links to the page that owns it.
+// Digital twin — the plant as one live model you can open, rewind and test.
+//   Operate  drill from the plant to a zone, a machine, a part and a signal
+//   Why      walk an incident's cause and effect, or follow a tonne
+//   What-if  run playbooks and plans forward on a process model
+// The stage (3D, or the 2D plan), the side panel and the timeline all read the
+// same selection and the same moment, kept in this file.
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Box, CheckCircle2, ChevronLeft, ChevronRight, Download, Factory, Map as MapIcon, Pause, Play, RotateCcw, Route, Sparkles, X } from 'lucide-react';
+import { Bot, Box, Camera, Download, Expand, Eye, Factory, FlaskConical, Flame, Home, Layers, Map as MapIcon, Maximize2, Minimize2, Play, RotateCcw, Route, Scissors, Search, Sparkles, Wrench, X } from 'lucide-react';
 import { usePoll } from '../lib/live';
-import { get, post } from '../lib/api';
+import { post } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useKpi } from '../lib/kpi';
 import { useToast } from '../lib/toast';
 import { useStudio } from '../lib/studio';
+import { useTheme } from '../lib/theme';
 import { useTokens } from '../lib/tokens';
-import { tableSection, textSection } from '../lib/doc';
-import { PageAdvisoryStrip, ProofBlock } from '../components/Advisory';
-import TwinPlan from './TwinPlan';
-import { PageHeader, Panel, PageState, Segmented, StatusChip, RAG_TONE, SEV_TONE, usePlantParam } from '../components/ui';
+import { seriesSection, tableSection, textSection } from '../lib/doc';
+import { PageAdvisoryStrip } from '../components/Advisory';
+import SiteDrawing from './SiteDrawing';
+import { PageHeader, PageState, Segmented, usePlantParam } from '../components/ui';
 import { PlantBar, SimNote } from '../components/factory';
-import { AssetAI } from '../components/Assets';
+import Inspector from './panels/Inspector';
+import Why, { trace } from './panels/Why';
+import WhatIf from './panels/WhatIf';
+import WhatIfDock, { verdict } from './panels/WhatIfDock';
+import { useWhatIf } from './panels/useWhatIf';
+import { Timeline } from './panels/Timeline';
+import Ask, { useAsk } from './panels/Ask';
+import { IncidentCard, TourCard } from './panels/Cards';
+import { useIncident } from './panels/useIncident';
+import { Mini, RAG_VAR } from './panels/charts';
+import { reading, speaker } from './model/tag';
+import { band, hoursText, kpiAt, num, signed, stamp, zoneRagAt } from './model/signals';
 import './twin.css';
+import { INSIDE, viewOf } from './scene/shots';
+import { causesOf } from './model/rootcause';
+import Trucks from './panels/Trucks';
 
 const Twin3D = lazy(() => import('./Twin3D'));
 
@@ -25,275 +43,194 @@ const webgl = (() => {
   try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch { return false; }
 })();
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const VIEWS = [['solid', 'Solid', Box], ['cut', 'Cutaway', Scissors], ['xray', 'X-ray', Eye], ['explode', 'Exploded', Expand], ['parts', 'Take apart', Wrench]];
+const MODES = [{ value: 'operate', label: <><Search size={13} /> Operate</> }, { value: 'why', label: <><Route size={13} /> Why</> }, { value: 'whatif', label: <><FlaskConical size={13} /> What-if</> }];
+const TM0 = { tf: '24H', i: null, pin: null, playing: false };
+const RANK = { critical: 3, warning: 2, normal: 1 };
 
 export default function Twin() {
-  const t = useTokens();
-  const navigate = useNavigate();
-  const studio = useStudio();
-  const [plant, setPlant, sp, setSp] = usePlantParam('MTP');
-  const [overlay, setOverlay] = useState('health');
-  const [view, setView] = useState(webgl ? '3d' : 'plan');
-  const zone = sp.get('zone') || null;
-  const setZone = (id) => { const n = new URLSearchParams(sp); if (id) n.set('zone', id); else n.delete('zone'); setSp(n, { replace: true }); };
-  const { data, error, reload } = usePoll('/twin', { plant });
-  const motion = useMemo(() => !reduceMotion(), []);
-  const sel = data?.zones.find((z) => z.id === zone);
-  // Guided process walk: steps through the plant in material order.
-  const [walk, setWalk] = useState(null); // { i, playing }
-  const stages = data?.stages || [];
-  const goStep = (i) => { const st = stages[i]; if (!st) return; setWalk((w) => ({ i, playing: w ? w.playing : true })); setZone(st.zone); };
-  useEffect(() => { setWalk(null); }, [plant]);
-  useEffect(() => {
-    if (!walk?.playing || !stages.length) return undefined;
-    const t = setTimeout(() => { if (walk.i + 1 < stages.length) goStep(walk.i + 1); else setWalk({ ...walk, playing: false }); }, 8000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [walk, stages.length]);
-  const startWalk = () => { setInc(null); setOverlay('ai'); setWalk({ i: 0, playing: true }); if (stages[0]) setZone(stages[0].zone); };
-  const stopWalk = () => { setWalk(null); setZone(null); };
-  const stage = walk ? stages[walk.i] : null;
+  const t = useTokens(); const dark = useTheme() !== 'light'; const navigate = useNavigate(); const studio = useStudio(); const toast = useToast(); const { openKpi } = useKpi(); const { user } = useAuth(); const isAdmin = user?.role === 'plant_admin';
+  const [plant, , sp, setSp] = usePlantParam('GDP'); const { data, error, reload } = usePoll('/twin', { plant }); const motion = useMemo(() => !reduceMotion(), []);
+  const [overlay, setOverlay] = useState('health'); const [stageView, setStageView] = useState(webgl ? '3d' : 'plan'); const [mode, setModeRaw] = useState(() => (['why', 'whatif'].includes(sp.get('mode')) ? sp.get('mode') : 'operate'));
+  const [view, setView] = useState('solid'); const [isolate, setIsolate] = useState(false); const [layers, setLayers] = useState({ labels: true, flow: true, status: true, heat: false, traffic: true, routes: false }); const [layerMenu, setLayerMenu] = useState(false);
+  const [quality, setQuality] = useState('high'); const [probe, setProbe] = useState(null); const [home, setHome] = useState(0); const [full, setFull] = useState(false); const grid = useRef(null); const shot = useRef(null);
 
-  // "Play the incident": replays one existing scenario (admin only) and narrates it in the walkthrough card —
-  // 0 incident starts · 1 AI advisory appears · 2 a person approves each action · 3 the zone recovers.
-  // Everything shown is read live from the simulation; nothing is scripted, and "recovered" only appears when the KPI is back in band.
-  const { user } = useAuth();
-  const toast = useToast();
-  const isAdmin = user?.role === 'plant_admin';
-  const [inc, setInc] = useState(null); // { i, info, adv, proof, seen, applied, busy }
-  const incInfo = inc?.info;
-  const incRef = useRef(null);
-  incRef.current = inc;
-  const incSteps = 4;
-  const startIncident = async () => {
-    try {
-      const info = await post('/demo/incident', { plant, key: data.type === 'integrated' ? 'S1' : 'S6' });
-      setWalk(null); setOverlay('ai'); setZone(info.zone);
-      setInc({ i: 0, info, adv: null, proof: null, seen: false, applied: 0, busy: false });
-      reload();
-    } catch (e) { toast('danger', 'Could not play the incident', e.message); }
-  };
-  const resetDemo = async () => {
-    try {
-      await post('/demo/reset');
-      setInc(null); setWalk(null); setOverlay('health'); setZone(null); reload();
-      toast('success', 'Demo reset', 'The simulation is back to its start state.');
-    } catch (e) { toast('danger', 'Could not reset the demo', e.message); }
-  };
-  const goInc = useCallback((i) => setInc((c) => (c ? { ...c, i } : c)), []);
-  const applyNext = useCallback(async () => {
-    const c = incRef.current;
-    if (!c || c.busy || c.applied >= c.info.actions.length) return;
-    setInc((x) => (x ? { ...x, busy: true } : x));
-    try { await post(`/advisories/${c.info.advisoryId}/apply`, { idx: c.applied }); setInc((x) => (x ? { ...x, applied: x.applied + 1, busy: false } : x)); } catch (e) { toast('danger', 'Could not apply', e.message); setInc((x) => (x ? { ...x, busy: false } : x)); }
-  }, [toast]);
-  // Read the live advisory and its Before → Now proof while the incident plays.
+  /* ── Selection, kept in the URL so a view can be shared ── */
+  const sel = useMemo(() => ({ zone: sp.get('zone') || null, eq: sp.get('eq') || null, cmp: sp.get('cmp') || null, sig: sp.get('sig') || null, pc: sp.get('pc') || null }), [sp]);
+  // The address always matches the open mode, so a reload or a shared link lands on the same view.
+  useEffect(() => { setSp((p) => { const n = new URLSearchParams(p); if (mode === 'operate') n.delete('mode'); else n.set('mode', mode); return n; }, { replace: true }); }, [mode, setSp]);
+  const go = useCallback((to) => setSp((p) => { const n = new URLSearchParams(p); for (const k of ['zone', 'eq', 'cmp', 'sig', 'pc']) if (to?.[k]) n.set(k, to[k]); else n.delete(k); return n; }, { replace: true }), [setSp]);
+  const eq = data?.equipment.find((e) => e.id === sel.eq) || null; const eqModel = eq?.model; const eqLook = eq?.look; const kind = useMemo(() => (eqModel ? { model: eqModel, look: eqLook } : null), [eqModel, eqLook]);
+  // Machines with something inside open cut away; the user can change the view after that.
+  const part = eq?.comps.find((c) => c.id === sel.cmp)?.part;
+  useEffect(() => { setView(viewOf(kind, null)); setIsolate(false); setProbe(null); }, [sel.eq, kind]);
+  // A part that sits behind a cover is shown in its place first, then on the workbench, taken apart.
+  const [apart, setApart] = useState(1); const wantPc = useRef(false); wantPc.current = !!sel.pc;
   useEffect(() => {
-    if (!incInfo) return undefined;
-    let alive = true;
-    const poll = async () => {
-      try {
-        const [advs, imp] = await Promise.all([get('/advisories', { plant: incInfo.plant }), get('/impact')]);
-        if (!alive) return;
-        const adv = advs.list.find((a) => a.id === incInfo.advisoryId);
-        const row = imp.applied.find((r) => r.id === incInfo.advisoryId);
-        setInc((c) => (c && c.info === incInfo ? { ...c, adv: adv || c.adv, proof: row?.proof || adv?.proof || c.proof, seen: c.seen || adv?.status === 'open' } : c));
-        reload();
-      } catch { /* keep the last reading */ }
-    };
-    poll();
-    const timer = setInterval(poll, 2500);
-    return () => { alive = false; clearInterval(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incInfo]);
-  // Auto-advance. With reduced motion the presenter steps through by hand instead. Keyed on the step state only,
-  // so the 2.5 s poll (which replaces the object) does not restart the timers.
-  const incStep = inc?.i; const incSeen = inc?.seen; const incApplied = inc?.applied; const incBusy = inc?.busy; const incTotal = inc?.info.actions.length;
-  useEffect(() => {
-    if (incStep == null || !motion) return undefined;
-    let timer;
-    if (incStep === 0 && incSeen) timer = setTimeout(() => goInc(1), 2500);
-    else if (incStep === 1) timer = setTimeout(() => goInc(2), 7000);
-    else if (incStep === 2 && incApplied < incTotal && !incBusy) timer = setTimeout(applyNext, 3500);
-    else if (incStep === 2 && incApplied >= incTotal) timer = setTimeout(() => goInc(3), 2500);
-    return () => clearTimeout(timer);
-  }, [incStep, incSeen, incApplied, incBusy, incTotal, motion, goInc, applyNext]);
-  // Keep the incident card in view as each step arrives (the canvas can be taller than the screen).
-  const incCard = useRef(null);
-  useEffect(() => { if (incStep != null) incCard.current?.scrollIntoView({ block: 'nearest', behavior: motion ? 'smooth' : 'auto' }); }, [incStep, motion]);
-  useEffect(() => { setInc(null); }, [plant]);
-  const incZone = incInfo ? data?.zones.find((z) => z.id === incInfo.zone) : null;
-  const incNext = () => {
-    if (!inc) return;
-    if (inc.i === 0 && inc.seen) goInc(1);
-    else if (inc.i === 1) goInc(2);
-    else if (inc.i === 2) { if (inc.applied < inc.info.actions.length) applyNext(); else goInc(3); }
-  };
-  // "Recovered" only when the live signal is back in band AND the zone's own health has cleared — never earlier.
-  const zoneHealth = incZone?.overlays?.health?.rag;
-  const sigBack = inc?.proof?.status === 'recovered' || inc?.proof?.status === 'steady';
-  const recoveryTitle = sigBack && zoneHealth === 'normal' ? 'Zone recovered' : sigBack ? 'Signal recovered · zone still clearing' : 'Zone recovers';
-  const incCanNext = inc && !inc.busy && ((inc.i === 0 && inc.seen) || inc.i === 1 || inc.i === 2);
-  const TYPE_TONE = { Predict: 'ai', Optimise: 'success', Detect: 'warning', Vision: 'info', GenAI: 'ai' };
-  const counts = data ? data.zones.reduce((a, z) => { const r = z.overlays?.[overlay]?.rag; if (r) a[r] = (a[r] || 0) + 1; return a; }, {}) : {};
+    setApart(1); const v = viewOf(kind, part); if (v === 'parts' && !wantPc.current) { setView((x) => (x === 'parts' ? x : 'solid')); const id = setTimeout(() => setView('parts'), motion ? 1700 : 0); return () => clearTimeout(id); }
+    setView((x) => (wantPc.current ? 'parts' : ['solid', 'cut'].includes(x) || (x === 'parts' && !part) ? v : x)); return undefined;
+  }, [kind, part, motion]);
+  const causes = useMemo(() => { const c = eq?.comps.find((q) => q.id === sel.cmp); return c ? causesOf(eq, c, plant) : null; }, [eq, sel.cmp, plant]); const bench = view === 'parts' && !!causes;
+
+  /* ── Lorries: the simulation lives in the 3D stage; the page only knows which one is selected ── */
+  const [sim, setSim] = useState(null); const [truck, setTruckRaw] = useState(null); const [follow, setFollow] = useState(false); const setTruck = useCallback((id) => { setTruckRaw(id); if (id) setModeRaw('operate'); else setFollow(false); }, []);
+  useEffect(() => { setTruckRaw(null); setFollow(false); }, [plant, sim]); useEffect(() => { setFollow(false); }, [sel.zone, sel.eq, sel.cmp]);
+
+  /* ── Time machine ── */
+  const [tm, setTmRaw] = useState({ ...TM0, kpi: null }); const setTm = useCallback((p) => setTmRaw((x) => ({ ...x, ...p })), []); const T = data?.time[tm.tf]; const last = T ? T.now + T.steps : 0;
+  useEffect(() => { if (!tm.playing || !T) return undefined; const id = setTimeout(() => setTmRaw((x) => { const i = (x.i ?? 0) + 1; return i >= last ? { ...x, i: last, playing: false } : { ...x, i }; }), motion ? 620 : 1100); return () => clearTimeout(id); }, [tm.playing, tm.i, last, T, motion]);
+  const playTime = () => setTmRaw((x) => ({ ...x, playing: !x.playing, i: x.playing ? x.i : x.i == null || x.i >= last ? 0 : x.i })); const time = { ...tm, kpi: tm.kpi || data?.headline.find((k) => T?.kpis[k]) };
+
+  /* ── What-if ── */
+  const wi = useWhatIf(data, mode === 'whatif'); const [wiPlay, setWiPlay] = useState(false); const { step: wiStep, setStep: setWiStep, openBook } = wi;
+  useEffect(() => { if (!wiPlay) return undefined; const id = setTimeout(() => { const n = (wiStep ?? 0) + 1; setWiStep(Math.min(48, n)); if (n >= 48) setWiPlay(false); }, 140); return () => clearTimeout(id); }, [wiPlay, wiStep, setWiStep]);
+  const playRun = () => { if (!wiPlay && (wiStep == null || wiStep >= 48)) setWiStep(0); setWiPlay(!wiPlay); };
+
+  /* ── Why ── */
+  const [incId, setIncId] = useState(null); const [chain, setChain] = useState(0); const [tr, setTr] = useState(null); const [busy, setBusy] = useState(false); const pendBook = useRef(null);
+  const incident = data?.incidents.find((i) => i.id === incId) || data?.incidents[0] || null;
+  const setMode = useCallback((m, arg) => { setModeRaw(m); setTmRaw((x) => ({ ...x, i: null, playing: false })); if (m === 'why') { if (arg) setIncId(arg); setChain(0); } if (m === 'whatif' && arg) pendBook.current = arg; if (m !== 'operate') go({}); }, [go]);
+  useEffect(() => { if (mode === 'whatif' && pendBook.current && wi.books.length) { const id = pendBook.current; pendBook.current = null; if (!openBook(id) && id === 'live') toast('info', 'No open incident to fix', 'Pick any playbook instead.'); } }, [mode, wi.books, openBook, toast]);
+  const approve = async (inc, i) => { setBusy(true); try { await post(`/advisories/${inc.id}/apply`, { idx: i }); toast('success', 'Action approved', 'Recorded against the advisory. The plant responds over the next few minutes.'); reload(); } catch (e) { toast('danger', 'Could not approve', e.message); } finally { setBusy(false); } };
+
+  /* ── Guided tours: the process walk and the AI patrol ── */
+  const [walk, setWalk] = useState(null); // { kind, i, playing }
+  const patrol = useMemo(() => {
+    if (!data) return []; const out = data.incidents.slice(0, 3).map((i) => ({ to: { zone: i.zones[0], eq: data.equipment.find((e) => e.zone === i.zones[0] && (!i.line || e.line === i.line))?.id }, title: i.title, text: i.cause, ai: `Confidence ${i.confidence}%, about ₹${num(i.impactLakh)} lakh a month at stake. Next: ${i.actions.find((a) => !a.applied)?.text || 'all actions approved'}` }));
+    for (const a of [...data.whatif.assets].filter((x) => !x.beyond).sort((x, y) => x.days - y.days).slice(0, 2)) { const e = data.equipment.find((x) => x.assetId === a.id || x.comps.some((c) => c.assetId === a.id)); if (e) out.push({ to: { zone: e.zone, eq: e.id, cmp: e.comps.find((c) => c.assetId === a.id)?.id }, title: `${a.name}: about ${a.days} days left`, text: `The failure window is ${a.low} to ${a.high} days. A planned repair costs about ₹${num(a.planned)} lakh; a breakdown about ₹${num(a.unplanned)} lakh.`, ai: 'Test running it to a planned stop in What-if.' }); }
+    return out;
+  }, [data]);
+  const steps = useMemo(() => (!walk || !data ? [] : walk.kind === 'patrol' ? patrol : data.stages.map((s) => { const z = data.zones.find((q) => q.id === s.zone); return { to: { zone: s.zone }, title: s.title, text: s.text, ai: z?.ai?.length ? `AI here: ${z.ai.map((m) => m.name).join(' · ')}` : null }; })), [walk, data, patrol]);
+  const goStep = (i, kind = walk?.kind) => { const list = kind === 'patrol' ? patrol : data.stages.map((s) => ({ to: { zone: s.zone } })); if (!list[i]) return; setWalk((w) => ({ kind, i, playing: w ? w.playing : true })); go(list[i].to); };
+  useEffect(() => { setWalk(null); }, [plant]);
+  useEffect(() => { if (!walk?.playing || !steps.length) return undefined; const id = setTimeout(() => { if (walk.i + 1 < steps.length) goStep(walk.i + 1); else setWalk({ ...walk, playing: false }); }, 8000); return () => clearTimeout(id); }, [walk, steps.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inc = useIncident({ plant, type: data?.type, motion, reload, toast, onStart: (info) => { setWalk(null); setModeRaw('operate'); setTmRaw((x) => ({ ...x, i: null, playing: false })); setOverlay('ai'); go({ zone: info.zone }); }, onReset: () => { setWalk(null); setOverlay('health'); go({}); } });
+  const startWalk = () => { inc.setInc(null); setModeRaw('operate'); setTmRaw((x) => ({ ...x, i: null, playing: false })); setOverlay('ai'); goStep(0, 'walk'); setWalk({ kind: 'walk', i: 0, playing: true }); };
+  const startPatrol = () => { inc.setInc(null); setModeRaw('operate'); setTmRaw((x) => ({ ...x, i: null, playing: false })); setOverlay('health'); goStep(0, 'patrol'); setWalk({ kind: 'patrol', i: 0, playing: true }); };
+  const stopWalk = () => { setWalk(null); go({}); };
+  const ask = useAsk(data, sel, plant);
+
+  /* ── What the stage shows ── */
+  const rags = useMemo(() => { if (!data) return {}; if (mode === 'whatif' && wi.scene) return wi.scene.rags; return Object.fromEntries(data.zones.map((z) => [z.id, tm.i == null ? z.overlays[overlay]?.rag || null : zoneRagAt(data, tm.tf, tm.i, z.id, overlay)])); }, [data, mode, wi.scene, overlay, tm.i, tm.tf]);
+  const live = useMemo(() => {
+    if (!data) return {}; const s = mode === 'whatif' ? wi.scene : null; const out = {};
+    for (const e of data.equipment) {
+      const g = (id) => { for (const c of e.comps) { const x = c.signals.find((q) => q.id === id); if (x?.v != null) return x.v; } return undefined; }; const st = { bzt: g('BZT'), shell: g('SHELL_DT'), redRiver: g('REDRIVER'), falseAir: g('FALSE_AIR'), fcao: g('FCAO'), level: e.dims.level };
+      if (s) { if (['kiln', 'preheater', 'cooler'].includes(e.model)) { if (!s.line || !e.line || e.line === s.line) Object.assign(st, s.st); st.stopped = s.kiln < 0.03; st.rate = s.kiln; } if (e.model === 'silo' && e.zone === 'cementsilo' && s.cement != null) st.level = s.cement; if (e.id === 'clksilo' && s.clinker != null) st.level = s.clinker; if (e.zone === 'cementmill') { st.rate = s.mill; st.blaine = s.blaine; } }
+      out[e.id] = st;
+    }
+    return out;
+  }, [data, mode, wi.scene]);
+  const traced = useMemo(() => { if (!data || mode !== 'why') return null; if (tr) return new Set(trace(data.flow, tr.from, tr.dir).map((p) => p.zone)); return incident ? new Set(incident.chain.slice(0, chain + 1).map((c) => c.zone)) : null; }, [data, mode, tr, incident, chain]);
+  const marks = useMemo(() => new Set((data?.zones || []).filter((z) => z.advisories.length && mode !== 'whatif').map((z) => data.equipment.find((e) => e.zone === z.id)?.id)), [data, mode]);
+  const eqRags = useMemo(() => (data && mode === 'operate' && tm.i == null && overlay === 'health' ? Object.fromEntries(data.equipment.map((e) => [e.id, e.rag])) : null), [data, mode, tm.i, overlay]);
+  const labels = useMemo(() => {
+    if (!data || !layers.labels) return [];
+    if (bench) return causes.A.pieces.map((p, i) => { if (sel.pc && sel.pc !== p.id) return null; const r = causes.by[p.id]; const top = causes.list[0].p.id === p.id; return { key: p.id, eq: eq.id, cmp: sel.cmp, pc: p.id, code: String(i + 1).padStart(2, '0'), tag: top ? (causes.failing ? 'most likely cause' : 'watch first') : null, text: p.name, rag: r.state, p: (sel.pc === p.id ? 10 : 0) + (top ? 5 : 0) + RANK[r.state], on: sel.pc === p.id, pick: { zone: eq.zone, eq: eq.id, cmp: sel.cmp, pc: p.id } }; }).filter(Boolean);
+    if (eq) return eq.comps.map((c) => { const s = speaker(c.signals) || c.signals[0]; return { key: c.id, eq: eq.id, cmp: c.id, code: String(eq.comps.indexOf(c) + 1).padStart(2, '0'), text: c.name, value: s?.v != null ? reading(s) : null, rag: c.rag, p: (sel.cmp === c.id ? 10 : 0) + RANK[c.rag], on: sel.cmp === c.id, pick: { zone: eq.zone, eq: eq.id, cmp: c.id } }; });
+    const seen = new Set();
+    return data.equipment.map((e) => {
+      const z = data.zones.find((q) => q.id === e.zone); const first = !seen.has(e.zone); seen.add(e.zone); const rag = rags[e.zone]; let tag = null; let value = null; let text = e.name.split(' (')[0];
+      if (mode === 'whatif' && wi.res && first) { const r = wi.res.results.find((o) => o.zone === e.zone && Math.abs(o.plan - o.now) > 0.5 * 10 ** -o.dp) || wi.res.results.find((o) => o.zone === e.zone && o.guard); if (r) { text = r.label; value = `${num(wi.res.plan[r.id][wi.at], r.dp)} ${r.unit}`; } }
+      if (mode === 'why' && !tr && incident && first) { const k = incident.chain.findIndex((c) => c.zone === e.zone); if (k >= 0 && k <= chain) tag = `Step ${k + 1}`; }
+      if (mode === 'operate' && e.daysToFailure && e.daysToFailure < 21) value = `${e.daysToFailure} days left`;
+      return { key: e.id, eq: e.id, code: e.code, text, value, tag, rag, why: mode === 'operate' && tm.i == null && RANK[rag] ? z?.overlays[overlay]?.kpis?.find((k) => k.rag === rag) : null, on: sel.zone === e.zone, p: (sel.zone === e.zone ? 8 : 0) + (tag || value || (first && z?.advisories.length) ? 4 : 0) + (RANK[rag] || 0) + (first ? 0.5 : 0), pick: { zone: e.zone, eq: e.id } };
+    }).filter((l) => !(traced && !traced.has(data.equipment.find((e) => e.id === l.eq).zone)));
+  }, [data, layers.labels, bench, causes, sel.pc, eq, sel.cmp, sel.zone, rags, mode, overlay, tm.i, wi.res, wi.at, tr, incident, chain, traced]);
+  const flowNow = useMemo(() => (data ? data.flow.map((f) => ({ ...f, state: tm.i != null || mode === 'whatif' ? rags[f.from] || 'normal' : f.state })) : []), [data, tm.i, mode, rags]);
+  const rates = useMemo(() => (mode === 'whatif' && wi.scene ? { preheater: wi.scene.kiln, kiln: wi.scene.kiln, cooler: wi.scene.kiln, clksilo: wi.scene.kiln, cementmill: wi.scene.mill, cementsilo: wi.scene.mill } : null), [mode, wi.scene]);
+  const zoneSel = mode === 'why' && !tr && incident && !sel.eq ? null : sel.zone;
+  const state = useMemo(() => ({ sel: { eq: eq?.id || null, cmp: eq ? sel.cmp : null, pc: bench ? sel.pc : null, zone: zoneSel }, view: !eq || (view === 'parts' && !bench) ? 'solid' : view, apart, isolate: !!eq && isolate, layers, rags, eqRags, live, rates, flow: flowNow, trace: traced, marks, motion, probe, truck, follow }), [truck, follow, eq, sel.cmp, sel.pc, bench, apart, zoneSel, view, isolate, layers, rags, eqRags, live, rates, flowNow, traced, marks, motion, probe]);
+  const pick = useCallback((p) => { if (!p) return; const zone = p.zone || data?.equipment.find((e) => e.id === p.eq)?.zone; go({ ...p, zone }); if (mode === 'why') setModeRaw('operate'); }, [go, data, mode]);
+  /** Taking apart needs one component: the one selected, or else the one that most needs a look. */
+  const show = (k) => { if (sel.pc && k !== 'parts') go({ ...sel, pc: null }); if (k === 'parts' && !sel.cmp && eq) { const c = [...eq.comps].sort((a, b) => RANK[b.rag] - RANK[a.rag])[0]; go({ zone: eq.zone, eq: eq.id, cmp: c.id }); } setView(k); };
+  const up = useCallback(() => go(sel.pc ? { ...sel, pc: null } : sel.sig ? { ...sel, sig: null } : sel.cmp ? { zone: sel.zone, eq: sel.eq } : sel.eq ? { zone: sel.zone } : {}), [go, sel]);
+  useEffect(() => { const k = (e) => { if (e.key === 'Escape' && sel.zone && !e.defaultPrevented && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !document.querySelector('.app-modal, .kpi-drawer, [role="dialog"]')) up(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [sel.zone, up]);
+  useEffect(() => { const f = () => setFull(document.fullscreenElement === grid.current && !!grid.current); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
+  const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen(); else grid.current?.requestFullscreen?.().catch(() => toast('info', 'Full screen is not available in this browser')); };
+  const picture = () => { const url = shot.current?.(); if (!url) return; const a = document.createElement('a'); a.href = url; a.download = `digital-twin-${plant}.jpg`; a.click(); };
+  const counts = Object.values(rags).reduce((a, r) => { if (r) a[r] = (a[r] || 0) + 1; return a; }, {});
+
+  /* ── Reports ── */
   const download = () => studio.open({
     title: 'Digital twin', subtitle: `${data.plantName} · zone status by overlay`, filters: [{ k: 'Plant', v: data.plantName }, { k: 'Overlay', v: overlay }],
     sections: [
       tableSection('zones', 'Zones', ['Zone', ...data.overlays.map((o) => o.label), 'Open advisories'], data.zones.map((z) => [z.name, ...data.overlays.map((o) => z.overlays[o.key]?.rag || '—'), z.advisories.length])),
+      tableSection('outside', 'Signals outside limits', ['Machine', 'Part', 'Signal', 'Value', 'Limits', 'Status'], data.equipment.flatMap((e) => e.comps.flatMap((c) => c.signals.filter((s) => s.rag !== 'normal').map((s) => [e.name, c.name, s.label, `${num(s.v, s.dp)} ${s.unit || ''}`, `${s.lo ?? '—'} to ${s.hi ?? '—'}`, s.rag])))),
       tableSection('ai', 'AI models by zone', ['Zone', 'Model', 'Type', 'Live output'], data.zones.flatMap((z) => (z.ai || []).map((m) => [z.name, m.name, m.type, m.output]))),
-      textSection('note', 'About this model', `${data.note} The 3D view is procedural (simple shapes laid out from the site model), not a CAD or laser-scan model.`),
+      textSection('note', 'About this model', `${data.note} The 3D view is procedural (built from the site model), not a CAD or laser-scan model.`),
     ],
   });
+  const downloadRun = () => { const { res, B, main, steps: st } = wi; const o = res.results.find((r) => r.id === main); const book = wi.books.find((b) => b.id === wi.book); studio.open({
+    title: 'What-if report', subtitle: `${data.plantName} · ${book?.title || 'Own scenario'}`, filters: [{ k: 'Plant', v: data.plantName }, { k: 'Start', v: `${wi.normal ? 'Normal running' : 'Live values'} at ${stamp(wi.base.at, true)}` }, { k: 'Look ahead', v: hoursText(res.hours) }, { k: 'Grade', v: B.S.grade }],
+    sections: [textSection('sum', 'Result', verdict(wi)), tableSection('res', 'Results', ['Result', 'Unit', 'Now', 'No action', 'With the plan', 'Likely range', 'Status'], res.results.map((r) => [r.label, r.unit, num(r.now, r.dp), num(r.none, r.dp), r.id === 'net' ? signed(r.plan, r.dp) : num(r.plan, r.dp), `${num(r.lo, r.dp)} to ${num(r.hi, r.dp)}`, r.lim ? r.rag : '—'])), seriesSection('run', `${o.label} (${o.unit})`, res.t.map((h, i) => ({ t: hoursText(h), plan: +res.plan[main][i].toFixed(3), none: +res.none[main][i].toFixed(3) })), 't', [{ key: 'plan', label: 'With the plan' }, { key: 'none', label: 'No action' }], o.dp), ...(st.length ? [tableSection('steps', 'Steps for the shift', ['#', 'Role', 'Step', 'Change', 'Watch', 'Stop if'], st.map((s, i) => [i + 1, s.role, s.text, s.move, s.watch, s.abort]))] : []), textSection('note', 'About the model', 'Estimates from a small process model that starts from the plant’s live simulated values. Its relations are typical published ones and are not yet fitted to Sagar’s data. A person approves every step; nothing writes to the control system.')],
+  }); };
+
+  const card = walk || inc.inc; const head = data?.headline || []; const hv = (id) => (tm.i == null ? data.time['24H'].kpis[id]?.v[data.time['24H'].now] : kpiAt(data, tm.tf, id, tm.i));
   return (
-    <div className="page">
-      <PageHeader title="Digital twin" subtitle="The plant as one live model — every zone coloured by its live KPIs, with open advisories pinned where they happen"
+    <div className="page twin-page">
+      <PageHeader title="Digital twin" subtitle="The plant as one live model: open any machine, see why something happened, and test a change before making it"
         actions={data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>} />
       <PageAdvisoryStrip pageId="twin" match={(a) => a.plant === plant} />
       {data?.story && (
         <div className="twin-story">
           <Factory size={15} /><span><b>{data.plantName}</b> · {data.story}</span>
           {data.aiSummary && <span className="twin-story-ai"><Sparkles size={13} /> {data.aiSummary.models} AI models live{data.aiSummary.impactLakhMonth ? ` · ₹${data.aiSummary.impactLakhMonth} lakh/month at stake in open advisories` : ''}</span>}
-          {!walk && <button type="button" className="app-primary-btn btn-sm" onClick={startWalk}><Route size={13} /> Walk the process</button>}
-          {isAdmin && !inc && <button type="button" className="app-ai-btn btn-sm" onClick={startIncident}><Play size={13} /> Play the incident</button>}
-          {isAdmin && <button type="button" className="app-ghost-btn btn-sm" onClick={resetDemo}><RotateCcw size={13} /> Reset demo</button>}
+          {walk?.kind !== 'walk' && <button type="button" className="app-primary-btn btn-sm" onClick={startWalk}><Route size={13} /> Walk the process</button>}
+          {patrol.length > 0 && walk?.kind !== 'patrol' && <button type="button" className="app-control-btn btn-sm" onClick={startPatrol}><Bot size={13} /> AI patrol</button>}
+          {isAdmin && !inc.inc && <button type="button" className="app-ai-btn btn-sm" onClick={inc.start}><Play size={13} /> Play the incident</button>}
+          {isAdmin && <button type="button" className="app-ghost-btn btn-sm" onClick={inc.reset}><RotateCcw size={13} /> Reset demo</button>}
         </div>
       )}
-      <PlantBar plant={plant} setPlant={(v) => { setZone(null); setPlant(v); }}>
-        <label className="fb-field fb-wide"><span className="app-label">Overlay</span>
-          <Segmented label="Overlay" options={(data?.overlays || [{ key: 'health', label: 'Health' }]).map((o) => ({ value: o.key, label: o.label }))} value={overlay} onChange={setOverlay} /></label>
-        <label className="fb-field"><span className="app-label">View</span>
-          <Segmented label="View" options={[{ value: '3d', label: '3D', disabled: !webgl }, { value: 'plan', label: 'Plan' }]} value={view} onChange={setView} /></label>
+      <PlantBar plant={plant} setPlant={(v) => { setTmRaw({ ...TM0, kpi: null }); setIncId(null); setChain(0); setSp((p) => { const n = new URLSearchParams(p); for (const k of ['zone', 'eq', 'cmp', 'sig', 'pc']) n.delete(k); n.set('plant', v); return n; }, { replace: true }); }}>
+        <label className="fb-field fb-wide"><span className="app-label">Overlay</span><Segmented label="Overlay" options={(data?.overlays || [{ key: 'health', label: 'Health' }]).map((o) => ({ value: o.key, label: o.label, disabled: mode === 'whatif' }))} value={mode === 'whatif' ? null : overlay} onChange={setOverlay} /></label>
+        <label className="fb-field"><span className="app-label">View</span><Segmented label="View" options={[{ value: '3d', label: '3D', disabled: !webgl }, { value: 'plan', label: 'Plan' }]} value={stageView} onChange={setStageView} /></label>
       </PlantBar>
       <PageState data={data} error={error} reload={reload}>
         {data && (
-          <div className="twin-split">
-            <section className="astk-panel is-flush">
-              <div className="twin-wrap">
-                {view === '3d' ? (
-                  <Suspense fallback={<div className="app-skeleton" style={{ height: '100%' }} />}>
-                    <Twin3D zones={data.zones} flow={data.flow} overlay={overlay} selected={zone} onSelect={setZone} tokens={t} motion={motion} />
-                  </Suspense>
-                ) : <TwinPlan zones={data.zones} flow={data.flow} overlay={overlay} selected={zone} onSelect={setZone} />}
-                <div className="twin-float tl twin-legend">
-                  <span className="lg-row"><b>{data.plantName}</b>&nbsp;· {data.overlays.find((o) => o.key === overlay)?.label}</span>
-                  <span className="lg-row"><i style={{ background: t['app-success'] }} /> Normal · {counts.normal || 0}</span>
-                  <span className="lg-row"><i style={{ background: t['app-warning'] }} /> Warning · {counts.warning || 0}</span>
-                  <span className="lg-row"><i style={{ background: t['app-danger'] }} /> Critical · {counts.critical || 0}</span>
-                  <span className="lg-row"><i style={{ background: t['app-text-faint'] }} /> No data for this overlay</span>
-                  <span className="lg-row"><i style={{ background: t['app-advisory'], borderRadius: 999 }} /> Open advisory</span>
-                  <span className="lg-row"><i style={{ background: t['app-violet'], transform: 'rotate(45deg) scale(.8)' }} /> AI model running</span>
-                  <span className="lg-row"><i style={{ background: t['app-teal'], height: 4 }} /> Material flow</span>
+          <>
+            <div className={`dt-grid ${full ? 'is-full' : ''}`} ref={grid}>
+              <div className="dt-main">
+                <div className={`twin-wrap dt-stage ${mode === 'whatif' ? 'is-wi' : ''}`}>
+                  {stageView === '3d' ? (
+                    <Suspense fallback={<div className="app-skeleton" style={{ height: '100%' }} />}>
+                      <Twin3D equipment={data.equipment} type={data.type} plant={data.plant} yard={data.yard} dark={dark} tokens={t} state={state} labels={labels} onPick={pick} onTruck={setTruck} onSim={setSim} quality={quality} onQuality={setQuality} tour={home} shot={shot} />
+                    </Suspense>
+                  ) : <SiteDrawing equipment={data.equipment} type={data.type} plant={data.plant} plantName={data.plantName} rags={rags} eqRags={eqRags} flow={flowNow} marks={marks} selected={sel} onSelect={go} />}
+                  <div className="twin-float tl dt-tools">
+                    {(sel.zone || home > 0) && stageView === '3d' && <button type="button" className="dt-tool" onClick={() => { go({}); setHome((h) => h + 1); }}><Home size={13} /> Whole plant</button>}
+                    {eq && stageView === '3d' && <div className="dt-seg" role="group" aria-label="How to show the machine">{VIEWS.map(([k, l, I]) => <button key={k} type="button" aria-pressed={view === k} className={view === k ? 'is-on' : ''} onClick={() => show(k)} disabled={(k === 'cut' || k === 'xray') && !INSIDE.has(eq.model)}><I size={12} /> {l}</button>)}<button type="button" aria-pressed={isolate} className={isolate ? 'is-on' : ''} onClick={() => setIsolate(!isolate)}>Alone</button></div>}
+                    {tm.i != null && mode !== 'whatif' && <span className="dt-tool is-time">{stamp(T.at + (tm.i - T.now) * T.stepMs, true)}{tm.i > T.now ? ' · AI forecast' : ' · history'}</span>}
+                    {mode === 'whatif' && wi.res && <span className="dt-tool is-time">What-if · {hoursText(wi.res.t[wi.at])} after start</span>}
+                  </div>
+                  <div className="twin-float tr dt-tools">
+                    {stageView === '3d' && <div className="dt-menu"><button type="button" className="icon-btn sm" aria-label="Layers" aria-expanded={layerMenu} title="Layers" onClick={() => setLayerMenu(!layerMenu)}><Layers size={14} /></button>
+                      {layerMenu && <div className="dt-pop">{[['labels', 'Labels'], ['flow', 'Material flow'], ['status', 'Status colours'], ['traffic', 'Trucks'], ['routes', 'Truck routes']].map(([k, l]) => <label key={k}><input type="checkbox" checked={layers[k]} onChange={() => setLayers({ ...layers, [k]: !layers[k] })} /> {l}</label>)}<span className="dt-pop-h">Quality</span>{[['high', 'High'], ['balanced', 'Balanced'], ['lite', 'Lite']].map(([k, l]) => <label key={k}><input type="radio" name="dt-q" checked={quality === k} onChange={() => setQuality(k)} /> {l}</label>)}</div>}</div>}
+                    {stageView === '3d' && <button type="button" className={`icon-btn sm ${layers.heat ? 'active' : ''}`} aria-pressed={layers.heat} aria-label="Thermal view of the kiln shell" title="Thermal view of the kiln shell" onClick={() => { setLayers({ ...layers, heat: !layers.heat }); if (!layers.heat && eq?.model === 'kiln') setView('solid'); }}><Flame size={14} /></button>}
+                    {stageView === '3d' && <button type="button" className="icon-btn sm" aria-label="Save a picture" title="Save a picture" onClick={picture}><Camera size={14} /></button>}
+                    <button type="button" className="icon-btn sm" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
+                  </div>
+                  {bench && stageView === '3d' && <><i key={`${causes.A.id}`} className="dt-wipe" aria-hidden="true" /><div className="twin-float dt-bench"><span>Together</span><input type="range" min="0" max="1" step="0.01" value={apart} onChange={(e) => setApart(+e.target.value)} aria-label="How far apart the pieces are" /><span>Apart</span><small>{causes.A.name}: typical build for this machine type, to be matched to Sagar’s drawings</small></div></>}
+                  {!card && <div className="twin-float bl dt-key"><span><i className="rag-normal" /> {counts.normal || 0} normal</span><span><i className="rag-warning" /> {counts.warning || 0} warning</span><span><i className="rag-critical" /> {counts.critical || 0} critical</span>{layers.heat && <span className="dt-ramp">150 °C<i />450 °C shell</span>}<span className="hint">{stageView === '3d' ? <><Box size={11} /> {bench ? 'Select a piece to see how it fails. Esc goes back' : eq ? 'Select a part to go inside. Esc goes back' : 'Select any machine. Drag to turn, scroll to zoom'}</> : <><MapIcon size={11} /> Plan view</>}</span></div>}
+                  {walk && !inc.inc && <TourCard name={walk.kind === 'patrol' ? 'AI patrol' : 'Process walkthrough'} steps={steps} state={walk} go={goStep} setState={setWalk} stop={stopWalk} />}
+                  <IncidentCard x={inc} zone={inc.inc ? data.zones.find((z) => z.id === inc.inc.info.zone) : null} motion={motion} />
                 </div>
-                {stage && (
-                  <div className="twin-float bc twin-walk" role="region" aria-label="Process walkthrough">
-                    <div className="tw-head"><span className="tw-step">Step {walk.i + 1} of {stages.length}</span><b>{stage.title}</b>
-                      <button type="button" className="icon-btn" aria-label="Exit walkthrough" onClick={stopWalk}><X size={14} /></button></div>
-                    <p>{stage.text}</p>
-                    {sel?.ai?.length > 0 && <p className="tw-ai"><Sparkles size={12} /> <b>AI here:</b> {sel.ai.map((m) => m.name).join(' · ')}</p>}
-                    <div className="tw-ctl">
-                      <button type="button" className="app-ghost-btn btn-sm" disabled={walk.i === 0} onClick={() => goStep(walk.i - 1)}><ChevronLeft size={13} /> Back</button>
-                      <button type="button" className="app-ghost-btn btn-sm" onClick={() => setWalk({ ...walk, playing: !walk.playing })}>{walk.playing ? <><Pause size={13} /> Pause</> : <><Play size={13} /> Play</>}</button>
-                      <button type="button" className="app-primary-btn btn-sm" disabled={walk.i + 1 >= stages.length} onClick={() => goStep(walk.i + 1)}>Next <ChevronRight size={13} /></button>
-                    </div>
-                    <div className="tw-bar"><i style={{ width: `${((walk.i + 1) / stages.length) * 100}%` }} /></div>
-                  </div>
-                )}
-                {inc && (
-                  <div ref={incCard} className="twin-float bc twin-walk tw-inc" role="region" aria-label="Incident replay" aria-live="polite">
-                    <div className="tw-head"><span className="tw-step">Step {inc.i + 1} of {incSteps}</span>
-                      <b>{['Incident starts', 'AI advisory appears', 'A person approves', recoveryTitle][inc.i]}</b>
-                      <button type="button" className="icon-btn" aria-label="Close the incident replay" onClick={() => setInc(null)}><X size={14} /></button></div>
-                    {inc.i === 0 && <p>{inc.info.title} at {inc.info.plantName}. Signals at the <b>{incZone?.name || 'plant'}</b> start to drift — the simulation is escalating this incident from a clean start. {inc.seen ? 'The AI has caught it.' : 'Watching for the AI to catch it — in the simulation this takes about 20 seconds.'}</p>}
-                    {inc.i === 1 && (
-                      <p><b>{inc.adv?.title || inc.info.title}</b>. The <b>{incZone?.name}</b> zone {incZone?.overlays?.ai?.rag === 'critical' ? 'turns red' : 'is flagged'} on the AI forecast. Confidence <b>{inc.adv?.confidence ?? inc.info.confidence}%</b> · ≈ <b>₹{inc.adv?.impactLakh ?? inc.info.impactLakh} lakh/month</b> at stake (simulated / estimated) · {inc.adv?.engine || inc.info.engine}.{' '}
-                        {incZone?.overlays?.ai?.rag && <StatusChip tone={RAG_TONE[incZone.overlays.ai.rag]}>{incZone.name}: {incZone.overlays.ai.rag}</StatusChip>}</p>
-                    )}
-                    {inc.i === 2 && (
-                      <>
-                        <p className="small">Recommend, a person approves — nothing writes back to the DCS. In this demo the presenter approves each action:</p>
-                        <ul className="tw-actions">{inc.info.actions.map((a) => (
-                          <li key={a.idx} className={inc.applied > a.idx ? 'is-done' : inc.applied === a.idx ? 'is-next' : ''}>
-                            {inc.applied > a.idx ? <CheckCircle2 size={12} aria-label="Applied" /> : <span className="tw-dot" aria-hidden="true" />} <b>{a.role}:</b> {a.text}
-                          </li>))}
-                        </ul>
-                      </>
-                    )}
-                    {inc.i === 3 && (
-                      <>
-                        {inc.proof ? <ProofBlock p={inc.proof} /> : <p className="small">Waiting for the first reading after the actions…</p>}
-                        <p className="small">{recoveryTitle === 'Zone recovered' ? 'The signal is back in its band and the zone has cleared.' : sigBack ? 'The signal is back in its band. The zone stays coloured while its slower, windowed KPIs clear — it is not painted green early.' : 'The simulation is easing the incident down as the actions take effect — this is live, not scripted.'}{' '}
-                          {incZone?.overlays?.ai?.rag && <StatusChip tone={RAG_TONE[incZone.overlays.ai.rag]}>AI forecast: {incZone.overlays.ai.rag}</StatusChip>}{' '}
-                          {zoneHealth && <StatusChip tone={RAG_TONE[zoneHealth]}>{incZone.name} health: {zoneHealth}</StatusChip>}</p>
-                      </>
-                    )}
-                    <div className="tw-ctl">
-                      {!motion && <button type="button" className="app-primary-btn btn-sm" disabled={!incCanNext} onClick={incNext}>{inc.i === 2 && inc.applied < inc.info.actions.length ? 'Approve next action' : 'Next'} <ChevronRight size={13} /></button>}
-                      <button type="button" className="app-ghost-btn btn-sm" onClick={resetDemo}><RotateCcw size={13} /> Reset demo</button>
-                    </div>
-                    <div className="tw-bar"><i style={{ width: `${((inc.i + 1) / incSteps) * 100}%` }} /></div>
-                  </div>
-                )}
-                <div className="twin-float tr"><StatusChip tone="neutral">{view === '3d' ? <><Box size={11} /> Drag to orbit · scroll to zoom</> : <><MapIcon size={11} /> Plan view</>}</StatusChip></div>
+                {mode !== 'whatif' && <div className="dt-kpis" role="list" aria-label="Headline KPIs">{head.map((id) => { const m = data.kpiMeta[id]; const s = data.time['24H'].kpis[id]; if (!m || !s) return null; const v = hv(id); const r = band(m, v); const d = tm.i == null ? null : v - s.v[data.time['24H'].now]; return <button key={id} type="button" role="listitem" onClick={() => openKpi({ id, label: m.label, value: num(v, m.dp), unit: m.unit, filters: { plant } })}><span>{m.label}</span><b style={{ color: r === 'normal' ? undefined : RAG_VAR[r] }}>{num(v, m.dp)}<small>{m.unit}</small></b><Mini pts={s.v.slice(0, data.time['24H'].now + 1).filter((q) => q != null)} rag={r} w={46} h={18} />{d != null && <em>now {signed(-d, m.dp)}</em>}</button>; })}</div>}
+                {mode === 'whatif' ? <WhatIfDock wi={wi} play={playRun} playing={wiPlay} onDownload={downloadRun} go={go} /> : <Timeline data={data} overlay={overlay} tm={time} set={setTm} play={playTime} />}
               </div>
-            </section>
-            <div className="section-gap">
-              {sel ? (
-                <Panel eyebrow="Selected zone" title={sel.name} actions={<button type="button" className="app-ghost-btn btn-sm" onClick={() => setZone(null)}>Clear</button>}>
-                  <div className="section-gap">
-                    {(sel.ai?.length > 0 || sel.assets?.length > 0) && (
-                      <div className="twin-ai">
-                        <div className="adv-why"><Sparkles size={12} /> AI at work here</div>
-                        {(sel.ai || []).map((m) => (
-                          <div key={m.name} className="twin-ai-row">
-                            <div className="row"><StatusChip tone={TYPE_TONE[m.type] || 'ai'}>{m.type}</StatusChip><b className="small">{m.name}</b></div>
-                            <div className={`small rag-text-${m.rag}`}>{m.output}</div>
-                            <div className="small faint">{m.what}</div>
-                          </div>
-                        ))}
-                        <AssetAI assets={sel.assets} />
-                        {sel.overlays.ai && <div className="twin-ai-fc"><span className="adv-why">AI forecast · next 2 h</span><span className={`small rag-text-${sel.overlays.ai.rag}`}>{sel.overlays.ai.kpis[0].value}</span>{sel.overlays.ai.kpis[1] && <span className="small faint">{sel.overlays.ai.kpis[1].label} {sel.overlays.ai.kpis[1].value}</span>}</div>}
-                      </div>
-                    )}
-                    {data.overlays.filter((o) => o.key !== 'health' && o.key !== 'ai' && sel.overlays[o.key]).map((o) => (
-                      <div key={o.key}>
-                        <div className="adv-why">{o.label}</div>
-                        {sel.overlays[o.key].kpis.map((k) => (
-                          <div key={k.id} className="domain-kpi"><span className="dk-label">{k.label}</span><span className={`dk-value rag-text-${k.rag}`}>{k.value}<small>{k.unit ? ` ${k.unit}` : ''}</small></span></div>
-                        ))}
-                      </div>
-                    ))}
-                    {sel.advisories.length > 0 && <div><div className="adv-why">Open advisories</div>{sel.advisories.map((a) => <div key={a.id} className="row" style={{ marginTop: 4 }}><StatusChip tone={SEV_TONE[a.severity]}>{a.severity}</StatusChip><span className="small">{a.title}</span></div>)}</div>}
-                    <button type="button" className="app-primary-btn btn-md" onClick={() => navigate(`${sel.route}?plant=${plant}`)}>Open {sel.name.split(' (')[0].toLowerCase()} page <ArrowRight size={13} /></button>
-                  </div>
-                </Panel>
-              ) : data.aiSummary && (
-                <Panel eyebrow="S!aP intelligence layer" title={`AI across ${data.plantName}`}>
-                  <div className="section-gap">
-                    <div className="twin-ai-stats">
-                      <div><b>{data.aiSummary.models}</b><span>models live</span></div>
-                      <div><b>{data.aiSummary.open}</b><span>open advisories</span></div>
-                      <div><b>₹{data.aiSummary.impactLakhMonth}L</b><span>at stake / month</span></div>
-                    </div>
-                    <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>{Object.entries(data.aiSummary.types).map(([k, n]) => <StatusChip key={k} tone={TYPE_TONE[k] || 'ai'}>{n} {k}</StatusChip>)}</div>
-                    <p className="small faint" style={{ margin: 0 }}>Violet chips on the model mark where each model runs. Switch the overlay to <b>AI forecast</b> to see where the plant is heading in the next two hours, or walk the process step by step.</p>
-                    <button type="button" className="app-primary-btn btn-md" onClick={startWalk}><Route size={13} /> Walk the process</button>
-                  </div>
-                </Panel>
-              )}
-              <Panel eyebrow={`${data.zones.length} zones · keyboard friendly`} title="Zones">
-                <ul className="zone-list">
-                  {data.zones.map((z) => {
-                    const r = z.overlays?.[overlay]?.rag;
-                    return (
-                      <li key={z.id}><button type="button" className={`zone-btn ${zone === z.id ? 'is-on' : ''}`} onClick={() => setZone(z.id === zone ? null : z.id)} aria-pressed={zone === z.id}>
-                        <span className={`kpi-rag-dot rag-${r || 'none'}`} /><span className="grow">{z.name}</span>{z.ai?.length > 0 && <Sparkles size={11} className="twin-ai-ico" aria-label={`${z.ai.length} AI models`} />}{z.advisories.length > 0 && <StatusChip tone="ai">{z.advisories.length}</StatusChip>}
-                      </button></li>
-                    );
-                  })}
-                </ul>
-              </Panel>
-              <SimNote text={data.note} />
+              <aside className="dt-side" aria-label="Twin panel">
+                <div className="dt-side-h"><Segmented label="Mode" options={MODES} value={mode} onChange={(m) => setMode(m)} />{sel.zone && mode !== 'operate' && <button type="button" className="icon-btn sm" aria-label="Clear the selection" onClick={() => go({})}><X size={13} /></button>}</div>
+                <div className="dt-side-b" key={`${mode}|${mode === 'operate' ? `${sel.zone}|${sel.eq}|${sel.cmp}|${sel.sig}|${sel.pc}` : ''}`}>
+                  {mode === 'operate' && sim && !sel.cmp && (truck || ['gate', 'packing'].includes(sel.zone)) && <Trucks sim={sim} yard={data.yard} zone={sel.zone} x={{ truck, setTruck, follow, setFollow, routes: layers.routes, setRoutes: (on) => setLayers({ ...layers, routes: on, traffic: on || layers.traffic }) }} />}
+                  {mode === 'operate' && <Inspector data={data} sel={sel} go={go} causes={causes} bench={bench} show={show} rags={rags} overlay={overlay} tm={tm} st={live[sel.eq] || {}} onProbe={setProbe} setMode={setMode} openKpi={openKpi} plant={plant} open={(r) => navigate(`${r}?plant=${plant}`)} startWalk={startWalk} ask={ask.ask} />}
+                  {mode === 'why' && <Why data={data} incId={incident?.id} setInc={setIncId} step={chain} setStep={setChain} go={go} setMode={setMode} approve={approve} busy={busy} motion={motion} tr={tr} setTr={setTr} />}
+                  {mode === 'whatif' && <WhatIf wi={wi} />}
+                </div>
+                <Ask a={ask} data={data} sel={sel} />
+              </aside>
             </div>
-          </div>
+            <SimNote text={data.note} />
+          </>
         )}
       </PageState>
     </div>
