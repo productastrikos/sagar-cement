@@ -43,6 +43,10 @@ export function along(L, x, z) { let b = 1e9; let s = 0; for (let i = 0; i <= L.
    lane 2 (x 0) serves WB-1 both ways, lane 3 (x 9.6) goes out from WB-3.        */
 export const GATE = { lane: [-9.6, 0, 9.6], arm: 4.6, stopIn: 6.4, stopOut: 3, wb: { 'WB-2': { x: -28, z: -13, turn: 0 }, 'WB-1': { x: 0, z: -18, turn: 1 }, 'WB-3': { x: 28, z: -13, turn: 0 } }, deck: 17.4, ramp: 1.9, y: 0.86, lay: [9.6, -23] };
 const D = GATE.deck / 2; const Dr = D + GATE.ramp;
+/** The holding yard beside the gate, in the gate frame: rows that run with the road, each with places one behind the other. `from` is where the slip lane leaves the road, `at` where the noses stand. */
+export const YARD = {"std":{"from":-96,"slip":[60,60,60,60],"z":[46,42,38,34],"kind":["Bag","Bag","Bag","Bulk"],"at":[[-25.5,-43.5],[-25.5,-43.5],[-25.5,-43.5],[-25.5,-43.5]]},"real":{"from":-105.8,"slip":[34,48,60],"z":[23.4,19.4,15.4],"kind":["Bag","Bag","Bulk"],"at":[[-41.5,-59.5],[-46.5,-64.5],[-49.5,-67.5]]}};
+/** Metres two lanes share from their start before they are 3 m apart. */
+const shared = (a, b) => { const n = Math.min(a.n, b.n); for (let i = 0; i <= n; i++) if (Math.hypot(a.x[i] - b.x[i], a.z[i] - b.z[i]) > 3) return i * a.ds; return n * a.ds; };
 
 /** Where the tipping platform and its ramp stand, in the crusher's own frame (hopper towards +x). */
 export const TIP = { y: 8.5, x0: -63, x1: -30.5, z0: -15.8, z1: 9, ramp: 82, half: 5.8, hold: -72, nose: -57, tail: -14.9 };
@@ -56,17 +60,20 @@ const place = ({ x, z, ry = 0 }) => { const c = Math.cos(ry); const s = Math.sin
  *   site.gate, site.packing {x, z, d, bays:[x…]}, site.crusher (optional), site.ground(x, z) height of the haul road
  */
 export function network(site) {
-  const G = place(site.gate); const P = site.packing; const y0 = site.y ?? 0.2; const Y = GATE.y; const N = {}; const add = (id, pts, o) => { N[id] = lane(id, pts.map((p) => [p[0], p[1], p[2] ?? y0, p[3]]), o); return N[id]; }; const g = (l) => l.map(([a, b, y, r]) => [...G(a, b), y, r]);
-  const real = site.real; const out = { lanes: N, bays: [], real, fork: {} }; const fork = (a, b, m) => { out.fork[a] = [b, m]; out.fork[b] = [a, m]; }; // two lanes that leave the same point are one road for the first `m` metres
-  fork('I0', 'I1', 22); fork('G3', 'V1', 14); if (real) fork('C', 'MU', 24); const pz = P.z + P.d / 2 + 0.65; // where a docked lorry's tail stands
+  const G = place(site.gate); const P = site.packing; const y0 = site.y ?? 0.2; const Y = GATE.y; const N = {}; const add = (id, pts, o) => { N[id] = lane(id, pts.map((p) => [p[0], p[1], p[2] ?? y0, p[3]]), o); return N[id]; }; const g = (l) => l.map(([a, b, y, r]) => [...G(a, b, y), r]);
+  const real = site.real; const out = { lanes: N, bays: [], real, fork: {} }; const fork = (a, b, m) => { (out.fork[a] = out.fork[a] || []).push([b, m]); (out.fork[b] = out.fork[b] || []).push([a, m]); }; // lanes that leave the same point are one road for the first `m` metres
+  if (real) fork('I0', 'I1', 22); fork('G3', 'V1', 14); if (real) fork('C', 'MU', 24); const pz = P.z + P.d / 2 + 0.65; // where a docked lorry's tail stands
   const over = (x, z, turn) => (turn ? [[x, z - Dr], [x, z - D, Y], [x, z + D, Y], [x, z + Dr]] : [[x - Dr, z], [x - D, z, Y], [x + D, z, Y], [x + Dr, z]]);
   const W1 = over(0, GATE.wb['WB-1'].z, 1); const W2 = over(GATE.wb['WB-2'].x, -13); const W3 = over(GATE.wb['WB-3'].x, -13); const B = (l) => [...l].reverse();
   const deck = (L, k) => { const w = GATE.wb[k]; const [x, z] = G(w.x, w.z); L.deck = along(L, x, z); return L; }; // where the middle of the deck comes on this lane
 
   /* Coming in: the line on the road, the gate, the empty weighing. */
   const h = real ? 27.6 : 63; const dv = real ? -21 : -20.5; // the road's distance from the gate and where the inbound lanes part
-  if (real) add('Q', [[368.2, 330], [368.8, 200], [372.8, -200], [371.3, -482.6], G(dv, h)], { r: 12, v: 'public', kind: 'queue' }); else add('Q', [[-335, 203], G(dv, h)], { v: 'public', kind: 'queue' });
-  const zi = GATE.stopIn; add('I0', g([[dv, h], [-9.6, h], [-9.6, zi - 0.4]]), { kind: 'queue', slow: [[-16, -0.1]] });
+  const Y1 = YARD[real ? 'real' : 'std']; const zi = GATE.stopIn; if (real) add('Q', [[368.2, 330], [368.8, 200], [372.8, -200], [371.3, -482.6], G(Y1.from, h)], { r: 12, v: 'public', kind: 'queue' }); else add('Q', [[-335, 203], G(Y1.from, h)], { v: 'public', kind: 'queue' });
+  // Past the holding yard: raw materials go straight on. Then the yard's rows and the last stretch to the arm.
+  add('Q2', [G(Y1.from, h), G(dv, h)], { v: 'public', kind: 'material', zones: real ? [['yo', -24]] : [] }); add('I0', g(real ? [[dv, h], [-9.6, h], [-9.6, zi - 0.4]] : [[-9.6, 22], [-9.6, zi - 0.4]]), { kind: 'queue', slow: [[-16, -0.1]] });
+  out.rows = Y1.z.map((z, i) => { const a = (Y1.slip[i] * Math.PI) / 180; const R = 12; const T1 = R * Math.tan(a / 2) + 0.3; const dx = (h - z) / Math.tan(a); const x = Y1.from + T1; const L = add(`Y${i + 1}`, g([[Y1.from, h], [x, h, , R], [x + dx, z, , R], ...(real ? [[dv - T1 - dx, z, , R], [dv - T1, h, , R], [dv, h]] : [[-9.6, z, , 11], [-9.6, 22]])]), { v: 'apron', kind: 'hold' }); const at = Y1.at[i].map((q) => along(L, ...G(q, z))); L.zones.push({ z: 'yo', a: at[0] + 0.6, b: L.len }); return { id: L.id, kind: Y1.kind[i], at }; }); // eslint-disable-line no-sparse-arrays
+  { const ids = ['Q2', ...out.rows.map((r) => r.id)]; ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => fork(a, b, shared(N[a], N[b])))); }
   add('I1', g([[dv, h], [0, h], [0, zi - 0.4]]), { kind: 'material', slow: [[-16, -0.1]], zones: [['wb1', real ? 0 : -26]] });
   const tIn = real ? [[-51, -13, , 10], [-51, -33, , 10], [-18, -33]] : [[-52.4, -13], [-52.4, -56]]; // eslint-disable-line no-sparse-arrays
   add('T', g([[-9.6, zi - 0.4], [-9.6, -13, , 8.4], ...B(W2), ...tIn]), { zones: [['wb2']], slow: [[0, 40]], kind: 'in' }); // eslint-disable-line no-sparse-arrays
@@ -135,5 +142,5 @@ export function network(site) {
 /** The six works in the plain numbers the network needs. `bays` is how many loading bays the yard data lists. */
 export function siteFor(eqs, bays = 3, ground) {
   const by = (z) => eqs.find((e) => e.zone === z || e.id === z); const g = by('gate'); const p = by('packing'); const c = eqs.find((e) => e.model === 'crusher'); if (!g || !p) return null; const real = eqs.some((e) => e.look === 'gdpTower'); const w = p.dims.w; const span = Math.min(w - 14, (bays - 1) * 20); const at = (e) => ({ x: e.at.x, z: e.at.z, ry: e.at.ry || 0 });
-  return { real, y: 0.2, gate: { ...at(g), ry: real ? Math.PI : g.at.ry || 0 }, packing: { x: p.at.x, z: p.at.z, d: p.dims.d, bays: Array.from({ length: bays }, (_, i) => p.at.x + (bays > 1 ? (i / (bays - 1) - 0.5) * span : 0)) }, crusher: c ? at(c) : null, quarry: real ? -262 : -200, ground };
+  return { real, newGate: true, y: 0.2, gate: { ...at(g), ry: real ? Math.PI : g.at.ry || 0 }, packing: { x: p.at.x, z: p.at.z, d: p.dims.d, bays: Array.from({ length: bays }, (_, i) => p.at.x + (bays > 1 ? (i / (bays - 1) - 0.5) * span : 0)) }, crusher: c ? at(c) : null, quarry: real ? -262 : -200, ground };
 }

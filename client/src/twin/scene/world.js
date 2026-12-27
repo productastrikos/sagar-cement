@@ -5,13 +5,15 @@ import * as THREE from 'three';
 import { Kit, surfaces } from './kit';
 import { builderOf, siteOf } from './builders';
 import { connectors, buildConnectors, buildSite } from './site';
+import { Staff } from './staff';
 import { Fleet, prepare } from './trucks';
 import { mood, skyMaterial, tokenColor, colorOf, infrared, RUST, BARE } from './materials';
-import { detailed, infra, irGroup, weather } from './detail';
+import { detailed, infra, irGroup, losing, showing, weather } from './detail';
 import { cooled, skins } from '../model/thermal';
 import { rng } from '../model/signals';
 import { OVER, shotOf } from './shots';
 import { Bench } from './bench';
+import { forecourt } from './yard';
 import { assemblyOf } from '../model/anatomy';
 
 const ease = (a, b, dt, k = 5) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -32,13 +34,14 @@ export class World {
     skin(this.siteMats, 39);
     this.site = real ? real.build(this.mood, this.siteMats) : buildSite(this.mood, this.siteMats, type); this.root.add(this.site); this.flora = []; this.site.traverse((o) => { if (o.userData.tick) this.flora.push(o.userData.tick); });
     for (const eq of equipment) this.addEquipment(eq);
+    { const h = [...this.handles.values()].find((q) => q.eq.zone === 'gate'); if (h?.api.signs) this.site.add(forecourt({ api: h.api, gate: { ...h.eq.at }, real: !!real, m: this.mood, k: real || this.mood.soil < 1 ? (this.mood.soil < 1 ? 0.8 : 1) : 1, mats: this.siteMats })); this.flora = []; this.site.traverse((o) => { if (o.userData.tick) this.flora.push(o.userData.tick); }); }
     this.links = (real || { connectors }).connectors(equipment, type); this.linkMats = surfaces(); skin(this.linkMats, 42); this.linkBuilt = buildConnectors(this.links, this.linkMats); this.lanes = this.linkBuilt.lanes; this.root.add(this.linkBuilt.root); this.linkGhost = 1; this.fines = []; for (const o of [this.site, this.linkBuilt.root]) o.traverse((x) => { if (x.userData.fine) { x.visible = false; this.fines.push(x); } });
-    this.traffic = new Fleet({ equipment, yard, plant, ground: real?.LANES.ground, sunDir: this.sunDir, dark, c: this.c }); this.root.add(this.traffic.group); this.posts = ['gate', 'packing'].map((z) => [...this.handles.values()].find((h) => h.eq.zone === z));
+    this.traffic = new Fleet({ equipment, yard, plant, ground: real?.LANES.ground, sunDir: this.sunDir, dark, c: this.c }); this.root.add(this.traffic.group); this.posts = ['gate', 'packing'].map((z) => [...this.handles.values()].find((h) => h.eq.zone === z)); this.staff = this.posts[0]?.api.signs ? new Staff(this.root, this.posts[0], { sunDir: this.sunDir, dark }) : null;
     this.plumes(); this.streams = this.makeStreams(); this.probe = this.makeProbe();
     this.bench = new Bench(this.c); this.root.add(this.bench.root);
     // A stopped machine sends rings of light over the ground, so it is found at once from any side.
     this.alarm = new THREE.Mesh(new THREE.RingGeometry(0.968, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.c.critical, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); this.alarm.renderOrder = 3; this.alarm.visible = false; this.alarm2 = this.alarm.clone(); this.alarm2.material = this.alarm.material.clone(); this.root.add(this.alarm, this.alarm2);
-    this.root.updateMatrixWorld(true);
+    this.root.updateMatrixWorld(true); this.traffic.settle(this.root, (o) => o === this.sky || o === this.bench.root);
     for (const h of this.handles.values()) this.footprint(h);
     this.shadowDirty = 3;
   }
@@ -61,7 +64,7 @@ export class World {
     const make = builderOf(eq); if (!make) return;
     const K = new Kit(); const api = make(K, eq); const mats = surfaces(); const move = { value: 0 }; mats.belt = detailed(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), { move }); const built = K.finish(mats); K.built = built;
     const own = api.own || []; const root = built.root; root.position.set(eq.at.x, 0, eq.at.z); const ry = eq.at.ry || 0; root.rotation.y = ry;
-    const all = new Set(); root.traverse((o) => { if (o.material) { all.add(o.material); if (o.userData.own && o.isMesh && !o.userData.inner && !o.material.isMeshBasicMaterial) o.castShadow = true; } });
+    const all = new Set(); root.traverse((o) => { if (o.material) { all.add(o.material); if (o.userData.own && o.isMesh && !o.userData.inner && !o.material.isMeshBasicMaterial && !o.userData.flat) o.castShadow = true; } });
     all.forEach((x) => { x.userData.o = x.opacity; x.userData.tr = x.transparent; x.userData.dw = x.depthWrite; });
     root.updateMatrixWorld(true); const box = new THREE.Box3(); root.traverse((o) => { if (o.isMesh && !o.userData.inner) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
     const size = box.getSize(new V3()); const mid = box.getCenter(new V3());
@@ -77,7 +80,7 @@ export class World {
 
   /** Status marks on the ground: a corner bracket at each corner of the machine's plot, and a thin line of light for advice. */
   footprint(h) {
-    const s = h.box.getSize(new V3()); const c = h.box.getCenter(new V3()); const w = Math.max(6, s.x) / 2 + 1.4; const d = Math.max(6, s.z) / 2 + 1.4; const t = 0.34; const L = THREE.MathUtils.clamp(Math.min(w, d) * 0.4, 2.2, 7); const shapes = [];
+    const plot = h.api.plot && new THREE.Box3().setFromPoints([[0, 2], [1, 2], [0, 3], [1, 3]].map(([a, b]) => this.spot(h, [h.api.plot[a], 0, h.api.plot[b]]))); const B0 = plot || h.box; const s = B0.getSize(new V3()); const c = B0.getCenter(new V3()); const w = Math.max(6, s.x) / 2 + 1.4; const d = Math.max(6, s.z) / 2 + 1.4; const t = 0.34; const L = THREE.MathUtils.clamp(Math.min(w, d) * 0.4, 2.2, 7); const shapes = [];
     for (const a of [-1, 1]) for (const b of [-1, 1]) { const q = new THREE.Shape(); q.moveTo(a * w, b * d); q.lineTo(a * (w - L), b * d); q.lineTo(a * (w - L), b * (d - t)); q.lineTo(a * (w - t), b * (d - t)); q.lineTo(a * (w - t), b * (d - L)); q.lineTo(a * w, b * (d - L)); shapes.push(q); }
     const m = new THREE.Mesh(new THREE.ShapeGeometry(shapes), new THREE.MeshBasicMaterial({ color: this.c.normal, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.62, c.z); m.renderOrder = 2;
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1, 10, 1, true).translate(0, 0.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: this.c.advisory }, t: { value: 0 } }, vertexShader: 'varying float y; void main(){ y=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: 'varying float y; uniform vec3 c; uniform float t; void main(){ gl_FragColor=vec4(c*1.3,(1.0-y)*(0.7+0.25*sin(t*3.0-y*9.0))); }' }));
@@ -88,7 +91,7 @@ export class World {
   stepFlows(dt, quiet) {
     const { flow, trace, layers, motion } = this.state; const on = layers.flow !== false && !quiet && !this.ir;
     for (const L of this.lanes) {
-      const f = flow.find((x) => x.from === L.c.from && x.to === L.c.to); const bad = f && f.state !== 'normal'; const rate = this.state.rates?.[L.c.to] ?? 1; const traced = trace ? trace.has(L.c.from) && trace.has(L.c.to) : null; const col = traced ? this.c.accent : bad ? this.c[f.state] : null;
+      const f = flow.find((x) => x.from === L.c.from && x.to === L.c.to); const bad = f && f.state !== 'normal'; const rate = this.state.rates?.[L.c.to] ?? 1; const traced = this.asked?.link ? this.asked.link(L.c) : trace ? trace.has(L.c.from) && trace.has(L.c.to) : null; const col = traced ? this.c.accent : bad ? this.c[f.state] : null;
       if (L.belt) { if (motion) L.move.value = (L.move.value + dt * 2 * rate) % 13; L.mat.emissive.copy(col || this.c.none); L.mat.emissiveIntensity = on && col ? (traced ? 0.75 : 0.4) : 0; } else { const u = L.mat.uniforms; L.mat.visible = on; u.c.value.copy(col || this.c.teal); u.a.value = (traced === false ? 0.04 : col ? 0.75 : 0.26) * this.linkGhost; if (motion) u.t.value = (u.t.value + dt * 0.45 * rate) % 1; }
     }
   }
@@ -115,7 +118,7 @@ export class World {
 
   /* ── State from the page ─────────────────────────────────────────────── */
   set(next) {
-    const p = this.state; this.state = { ...p, ...next }; const s = this.state; this.takeApart(); this.thermalView(!!s.layers.heat && !this.bench.on);
+    const p = this.state; this.state = { ...p, ...next }; const s = this.state; this.takeApart(); this.thermalView(!!s.layers.heat && !this.bench.on); this.answer(!this.ir && !this.bench.on ? s.answer : null);
     if (p.sel?.eq !== s.sel?.eq || p.sel?.cmp !== s.sel?.cmp || p.view !== s.view) this.highlight();
     for (const h of this.handles.values()) {
       const st = s.live[h.eq.id] || {}; const key = `${Math.round(st.bzt || 0)}|${Math.round((st.shell || 0) * 2)}|${Math.round((st.redRiver || 0) / 2)}|${Math.round(st.level || 0)}|${st.stopped ? 1 : 0}`; const th = !!s.layers.heat; const wk = th ? `${key}|${Math.round((st.downH || 0) * 20)}` : '';
@@ -149,11 +152,29 @@ export class World {
   }
 
   /* ── Thermal view of the whole plant ─────────────────────────────────── */
+  /** One box per part of a machine, in the world, measured once with every part in its place. */
+  boxes(h) {
+    if (!h.warm) { h.warm = h.eq.comps.map((c) => { const P = h.built.parts[c.part]; const at = P?.group.position.clone(); if (P) P.group.position.set(0, 0, 0); const b = this.partBox(P); if (P) P.group.position.copy(at); return b.isEmpty() ? null : { P, c: b.getCenter(new V3()), e: b.getSize(new V3()).multiplyScalar(0.5).addScalar(0.15) }; }); }
+  }
   /** Each machine carries up to eight warm boxes, one per part, at the temperature of that part's outside. */
   warm(h, st) {
-    if (!h.warm) { h.warm = h.eq.comps.map((c) => { const P = h.built.parts[c.part]; const at = P?.group.position.clone(); if (P) P.group.position.set(0, 0, 0); const b = this.partBox(P); if (P) P.group.position.copy(at); return b.isEmpty() ? null : { P, c: b.getCenter(new V3()), e: b.getSize(new V3()).multiplyScalar(0.5).addScalar(0.15) }; }); }
+    this.boxes(h);
     const T = skins(h.eq, st.downH); let n = 0; h.hotAt = []; const at = [...T.keys()].filter((i) => h.warm[i]).sort((a, b) => T[b].t - T[a].t).slice(0, 8);
     for (const i of at) { h.ir.uHC.value[n].copy(h.warm[i].c); h.ir.uHE.value[n].copy(h.warm[i].e); h.ir.uHT.value[n] = T[i].t; h.hotAt.push(h.warm[i]); n += 1; }
+  }
+  /** A camera place from which all the given machines are in the picture, seen from one side. `t` is the tangent of half the lens. */
+  fit(ids, dir, t, aspect) {
+    const d = new V3(...dir).normalize(); const r = new V3(0, 1, 0).cross(d).normalize(); const u = d.clone().cross(r); const lo = [1e9, 1e9, 1e9]; const hi = [-1e9, -1e9, -1e9]; const p = new V3();
+    for (const h of this.handles.values()) if (ids.includes(h.eq.id)) for (const x of [h.box.min.x, h.box.max.x]) for (const y of [h.box.min.y, h.box.max.y]) for (const z of [h.box.min.z, h.box.max.z]) { p.set(x, y, z); [r, u, d].forEach((q, i) => { const v = p.dot(q); lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); }); }
+    if (hi[0] < lo[0]) return this.frame({}, aspect, 34); const mid = lo.map((v, i) => (v + hi[i]) / 2); const target = r.clone().multiplyScalar(mid[0]).addScaledVector(u, mid[1] + (hi[1] - lo[1]) * 0.06).addScaledVector(d, mid[2]);
+    return { target, pos: target.clone().addScaledVector(d, Math.max(110, ((hi[1] - lo[1]) * 0.62) / t, ((hi[0] - lo[0]) * 0.6) / (t * aspect)) + (hi[2] - lo[2]) * 0.3) };
+  }
+  /** The plant goes grey and only the answer stands out. a = { by: { [machine id]: { '*': whole machine, [component id]: that part, share 0..1 } }, link?(route): the way of a lot }, or null for off. */
+  answer(a) {
+    if (this.asked === a) return; const was = this.asked; this.asked = a; const by = a?.by; if (a) showing.value.x = a.link ? 1 : 0;
+    if (a?.link || was?.link) this.linkBuilt.root.traverse((o) => { const at = o.geometry?.attributes.lit; const S = o.geometry?.userData.slots; if (!S) return; const on = this.links.map((c) => (a?.link?.(c) ? 1 : 0)); for (let i = 0; i < S.length; i++) at.array[i] = S[i] ? on[S[i] - 1] : 0; at.needsUpdate = true; });
+    if (!by) { if (was) for (const h of this.handles.values()) { h.heatKey = null; h.ir.uLB.value = 0; h.ir.uHT.value.fill(0); } return; }
+    for (const h of this.handles.values()) { h.heatKey = null; this.boxes(h); const q = by[h.eq.id] || {}; const U = h.ir; U.uLB.value = q['*'] || 0; U.uHT.value.fill(0); h.eq.comps.map((c, i) => [i, q[c.id] || 0]).filter(([i, s]) => s > 0 && h.warm[i]).sort((a, b) => b[1] - a[1]).slice(0, 8).forEach(([i, s], n) => { U.uHC.value[n].copy(h.warm[i].c); U.uHE.value[n].copy(h.warm[i].e); U.uHT.value[n] = s; }); }
   }
   /** Turn the camera into an infrared one: sky and trees go cold and dark, flow lines and status marks step back. */
   thermalView(on) {
@@ -169,7 +190,7 @@ export class World {
 
   /* ── Every frame ─────────────────────────────────────────────────────── */
   tick(dt, camera, target) {
-    infra.value = this.ir && !this.bench.on ? 1 : 0;
+    infra.value = this.ir && !this.bench.on ? 1 : 0; losing.value = ease(losing.value, this.asked && !this.bench.on ? 1 : 0, dt, 5); if (losing.value < 0.002) losing.value = 0;
     if (target) { this.focus.p.copy(target); this.focus.d = camera.position.distanceTo(target); this.fitSun(); } const close = this.focus.d < 175; if (close !== this.close) { this.close = close; for (const o of this.fines) o.visible = close; }
     for (const f of this.flora) if (f(camera, this.time, this.focus)) this.shadowDirty = Math.max(this.shadowDirty, 1);
     if (this.bench.on) { this.time += dt; if (this.bench.tick(dt, this.state.apart ?? 1, this.state.motion)) this.shadowDirty = Math.max(this.shadowDirty, 1); this.sky.position.copy(camera.position); return; }
@@ -199,7 +220,7 @@ export class World {
     const lg = sel ? (s.isolate ? 0 : s.sel.cmp ? 0 : s.view === 'solid' ? 0.5 : 0.05) : s.trace ? 0.75 : 1; this.linkGhost = ease(this.linkGhost, lg, dt, 5); this.linkBuilt.root.visible = this.linkGhost > SHORT; for (const m of Object.values(this.linkMats)) { if (m.isShaderMaterial) continue; const tr = this.linkGhost < 0.985; if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = this.linkGhost; m.depthWrite = !tr; }
     const cast = this.linkGhost > 0.4; if (cast !== this.linkCast) { this.linkCast = cast; this.linkBuilt.root.traverse((o) => { if (o.isMesh && (o.material === this.linkMats.std || o.material.userData.duct || o.material === this.linkMats.grate)) o.castShadow = cast; }); this.shadowDirty = 2; }
     this.stepFlows(real, sel && (s.view !== 'solid' || s.isolate));
-    this.stepStreams(sel, real); this.traffic.group.visible = s.layers.traffic !== false && !(sel && s.isolate); if (this.traffic.group.visible) this.traffic.tick(real, camera, { motion: mo, truck: s.truck, routes: s.layers.routes }, ...this.posts);
+    this.stepStreams(sel, real); this.traffic.group.visible = s.layers.traffic !== false && !(sel && s.isolate); if (this.traffic.group.visible) this.traffic.tick(real, camera, { motion: mo, truck: s.truck, routes: s.layers.routes }, ...this.posts); this.staff?.tick(real, camera, mo, this.traffic.group.visible);
     { const h = this.handles.get(s.alarm); [this.alarm, this.alarm2].forEach((a, i) => { a.visible = !!h && h.root.visible; if (!a.visible) return; const k = mo ? (this.time * 0.38 + i * 0.5) % 1 : 0.35 + i * 0.3; const z = h.box.getSize(new V3()); const c = h.box.getCenter(new V3()); const r = Math.max(z.x, z.z) * (0.45 + 0.5 * k) + 3; a.position.set(c.x, 0.7, c.z); a.scale.set(r, 1, Math.max(z.z / z.x > 1 ? r : r * 0.62, 6)); a.material.opacity = 0.95 * (1 - k); }); }
     if (this.plume) { this.plume.visible = s.layers.flow !== false && !(sel && s.isolate); if (mo) this.plume.material.uniforms.t.value = this.time; }
     const pr = s.probe != null && sel?.api.along; this.probe.visible = !!pr; if (pr) { const [x, y, z, r] = sel.api.along(s.probe); this.spot(sel, [x, y, z], this.probe.position); this.probe.scale.setScalar(r * (1 + (mo ? 0.03 * Math.sin(this.time * 5) : 0))); }
@@ -229,6 +250,8 @@ export class World {
     const h = this.handles.get(eqId); if (!h) return null; if (!cmpId) return out.set((h.box.min.x + h.box.max.x) / 2, Math.min(h.box.max.y, h.api.top ?? 1e3) + 3, h.eq.model === 'kiln' ? h.eq.at.z : (h.box.min.z + h.box.max.z) / 2);
     const part = h.eq.comps.find((c) => c.id === cmpId)?.part; const a = h.api.anchors?.[part]; const p = h.built.parts[part]; if (!a) return null; return this.spot(h, p ? a.map((q, i) => q + p.out.getComponent(i) * h.cur.out) : a, out);
   }
+  /** A view given in the machine's own frame: look at p from dir, `half` metres above and below. */
+  shot(h, q, t, fitA, wide) { const target = this.spot(h, q.p); return { target, pos: target.clone().addScaledVector(new V3(...q.dir).normalize().applyAxisAngle(UP, h.ry), (q.half * wide) / t / fitA) }; }
   /** Where the camera should stand to frame a machine or a component. */
   frame(sel, aspect, fov, wide = 1) {
     if (this.bench.on) return this.bench.frame(aspect, fov, this.state.apart ?? 1);
@@ -239,13 +262,14 @@ export class World {
     if (zoned.length) { // a zone: frame its machines from the working side
       const b = new THREE.Box3(); zoned.forEach((x) => b.union(x.box)); const s = b.getSize(new V3()); const target = b.getCenter(new V3()); target.y = Math.min(target.y, 26); const fit = Math.max(26, s.x * 0.5, s.y * 0.72, s.z * 0.8) * 1.3; return { target, pos: target.clone().addScaledVector(new V3(0.42, 0.52, 1).normalize(), fit / t / fitA) };
     }
-    if (!h && this.real) { const q = this.real.HERO; const target = new V3(...q.target); return { target, pos: target.clone().addScaledVector(new V3(...q.dir).normalize(), q.half / t / Math.min(1.12, Math.max(0.5, aspect * 0.62))) }; }
+    if (!h && this.real) { if (this.asked) return this.fit(Object.keys(this.asked.by).filter((id) => !['crusher', 'stacker'].includes(id)), this.real.HERO.dir, t, aspect); const q = this.real.HERO; const target = new V3(...q.target); return { target, pos: target.clone().addScaledVector(new V3(...q.dir).normalize(), q.half / t / Math.min(1.12, Math.max(0.5, aspect * 0.62))) }; }
     if (!h) { const target = new V3(0, 4, -22); const dist = (this.type === 'integrated' ? 146 : 142) / t / Math.min(1.12, Math.max(0.5, aspect * 0.62)); return { target, pos: target.clone().addScaledVector(new V3(0.42, 0.5, 1).normalize(), dist) }; }
     const dir = new V3(...((this.real && OVER[h.eq.id]) || h.api.view.dir)).normalize().applyAxisAngle(UP, h.ry); const a = sel.cmp && this.anchor(sel.eq, sel.cmp); const fit = h.api.view.fit;
     if (a) {
-      const key = h.eq.comps.find((c) => c.id === sel.cmp)?.part; const q = shotOf(h.eq, key); const part = h.built.parts[key]; const b = this.partBox(part, true); const size = b.isEmpty() ? new V3(12, 12, 12) : b.getSize(new V3()); const s = size.length(); const near = q?.k ? Math.max(2.6, s * q.k) : THREE.MathUtils.clamp(s * 0.42, 3.2, fit * 0.5);
+      const key = h.eq.comps.find((c) => c.id === sel.cmp)?.part; const q = shotOf(h.eq, key); if (q?.p) return this.shot(h, q, t, fitA, wide); const part = h.built.parts[key]; const b = this.partBox(part, true); const size = b.isEmpty() ? new V3(12, 12, 12) : b.getSize(new V3()); const s = size.length(); const near = q?.k ? Math.max(2.6, s * q.k) : THREE.MathUtils.clamp(s * 0.42, 3.2, fit * 0.5);
       const target = q?.at && !b.isEmpty() ? part.group.localToWorld(new V3(...q.at).multiply(size).add(b.min)) : a.clone(); return { target, pos: target.clone().addScaledVector(q?.dir ? new V3(...q.dir).normalize().applyAxisAngle(UP, h.ry) : dir, (near * wide) / t / fitA) };
     }
+    if (h.api.view.p) return this.shot(h, h.api.view, t, fitA, wide);
     const target = h.box.getCenter(new V3()); target.y = Math.min(target.y, (h.api.top || 40) * 0.5); return { target, pos: target.clone().addScaledVector(dir, (fit * 1.12 * wide) / t / fitA) };
   }
   dispose() { this.bench.dispose(); this.root.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((x) => { x.map?.dispose?.(); x.dispose(); }); o.userData.edges?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sun.shadow.map?.dispose(); }

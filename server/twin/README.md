@@ -14,7 +14,14 @@ Builds the data behind the twin page and the plant command centre. The layout of
 | `rca.js` | The cause-and-effect chain, evidence and actions of each open advisory. |
 | `events.js` | Marks for the time machine: advisories raised, first approvals, lab results outside limits. Read only. In the payload as `events`. |
 | `whatif.js` | The live starting point of the what-if. The what-if itself runs in the browser. |
-| `yard.js` | A short cut of the Yard data (queue, weighbridges, bays, inbound material) that drives the 3D lorries. |
+| `yard.js` | A short cut of the Yard data (queue, weighbridges, bays, held lorries, inbound material) that drives the 3D lorries. |
+| `losses.js` | Every loss the twin looks for, with its sum, what it assumes, how to prove it and who acts. Prices are in `C` at the top. |
+| `pains.js` | The losses grouped by Sagar's own problems. |
+| `watch.js` | What each AI model reads, says now and would get wrong. |
+| `record.js` | How far to trust each model. |
+| `questions.js` | Answers to the questions people ask, from the same sums. |
+| `painView.js` | Puts the five above into the payload as `pain`. |
+| `passport.js` | A few cement lots, each with its strength put back to where it was won or lost. In the payload as `passport`. |
 | `gudipadu.js` | Where Gudipadu's machines really stand. See the end of this file. |
 
 Used by: `routes/factory.js` (`GET /api/twin`, `GET /api/command`), `routes/sia.js` (the S!a snapshot), `sim/demo.js` (`zoneFor`), `sim/trust.js` and `sim/selftest.js` (`AI_MODELS`).
@@ -64,6 +71,9 @@ Changes needed in any of these go to the repo owner:
   headline:   [ kpi id ],                 // the tiles under the model
   whatif:     { … },                      // live values, stocks, strengths, assets and money for the what-if
   incidents:  [ Incident ],
+  pain:       { top, list, losses, total, worth, watch, trust, compare, answers } | null,
+                                          // money in ₹ lakh. top.raised, top.notRaised (a month) and top.once are never added together
+  passport:   [ Lot ],                    // lots being loaded, the latest tested, the weakest of 60 days; may be empty
   yard:       { … }                       // queue, turnaround, gates, weighbridges, bays, waiting trucks, materials, last 6 hours
 }
 

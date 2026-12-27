@@ -143,25 +143,29 @@ export const weather = { uDet: { value: null }, uDust: { value: 1 }, uDustC: { v
 const SPOTS = 8; const vecs = () => Array.from({ length: SPOTS }, () => new THREE.Vector3(0, -1e4, 0));
 /** Thermal view on (1) or off (0), for every surface at once. */
 export const infra = { value: 0 };
+/** Loss view, 0 to 1: everything grey, the parts that lose money red. Uses the same boxes; the value of a box is then its share, 0 to 1. */
+export const losing = { value: 0 };
+/** What keeps its colour while the rest is grey: x 0 = losses in red, 1 = the way of one lot. y 1 = mark those pixels for the last step of the picture (grade.js), below zero in the alpha channel. */
+export const showing = { value: new THREE.Vector2() };
 /** Thermal uniforms of a group of surfaces: the base temperature, and boxes that are hotter. */
-export const irGroup = (base = 30) => ({ uIR: infra, uBase: { value: base }, uHC: { value: vecs() }, uHE: { value: vecs().map((v) => v.set(1, 1, 1)) }, uHT: { value: new Float32Array(SPOTS).fill(base) } });
-const IR_AIR = irGroup(); const IR_HEAD = `uniform float uIR; uniform float uBase; uniform vec3 uHC[${SPOTS}]; uniform vec3 uHE[${SPOTS}]; uniform float uHT[${SPOTS}];
+export const irGroup = (base = 30) => ({ uIR: infra, uLoss: losing, uShow: showing, uLB: { value: 0 }, uBase: { value: base }, uHC: { value: vecs() }, uHE: { value: vecs().map((v) => v.set(1, 1, 1)) }, uHT: { value: new Float32Array(SPOTS).fill(base) } });
+const IR_AIR = irGroup(); const IR_HEAD = `uniform float uIR; uniform float uLoss; uniform vec2 uShow; uniform float uLB; uniform float uBase; uniform vec3 uHC[${SPOTS}]; uniform vec3 uHE[${SPOTS}]; uniform float uHT[${SPOTS}];
       vec3 irPal(float t){ ${IR.slice(1).map((q, i) => { const c = (r) => { const x = infrared(r[0]); return `vec3(${x.r.toFixed(4)},${x.g.toFixed(4)},${x.b.toFixed(4)})`; }; return `if(t<${q[0].toFixed(1)}) return mix(${c(IR[i])},${c(q)},clamp((t-${IR[i][0].toFixed(1)})/${(q[0] - IR[i][0]).toFixed(1)},0.0,1.0));`; }).join(' ')} return vec3(1.0); }`;
 export function detailed(mat, { grate = false, move = null, land = null, road = null } = {}) {
   weather.uDet.value = detailTexture(); mat.userData.detailed = true;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, weather, mat.userData.ir || IR_AIR, move ? { uMove: move } : {}, land || {}, road || {});
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec2 uvm; attribute vec4 tint; attribute vec4 srf; varying vec2 vM; varying vec4 vTn; varying vec4 vSf; varying vec3 vWp;${road ? ' attribute vec2 edge; varying vec2 vEd;' : ''}`)
+      attribute vec2 uvm; attribute vec4 tint; attribute vec4 srf; attribute float lit; varying float vLit; varying vec2 vM; varying vec4 vTn; varying vec4 vSf; varying vec3 vWp;${road ? ' attribute vec2 edge; varying vec2 vEd;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-      vM=uvm; vTn=tint; vSf=srf; ${road ? 'vEd=edge; ' : ''}vec4 wq=vec4(transformed,1.0);
+      vM=uvm; vLit=lit; vTn=tint; vSf=srf; ${road ? 'vEd=edge; ' : ''}vec4 wq=vec4(transformed,1.0);
       #ifdef USE_INSTANCING
         wq=instanceMatrix*wq;
       #endif
       vWp=(modelMatrix*wq).xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2DArray uDet; uniform float uDust; uniform vec3 uDustC; uniform vec3 uRust; uniform vec3 uBare; ${move ? 'uniform float uMove;' : ''}
-      varying vec2 vM; varying vec4 vTn; varying vec4 vSf; varying vec3 vWp;
+      varying float vLit; varying vec2 vM; varying vec4 vTn; varying vec4 vSf; varying vec3 vWp;
       ${TABLES}${NOISE}
       ${IR_HEAD}
       ${land ? LAND_HEAD : ''}${road ? ROAD_HEAD : ''}
@@ -197,7 +201,14 @@ export function detailed(mat, { grate = false, move = null, land = null, road = 
       // Thermal view: the surface shows its own temperature. Concrete and stone in a hot box warm up less than its steel.
       if(uIR>0.001){ float bare=(dL==8||dL==9||dL==11||dL==14)?0.4:1.0; float T=uBase; for(int i=0;i<8;i++){ vec3 e=abs(vWp-uHC[i])/uHE[i]; float d=max(e.x,max(e.y,e.z)); T=max(T,mix(uBase,uHT[i],(1.0-smoothstep(0.96,1.22,d))*(1.0-0.16*min(1.0,dot(e,e)/3.0))*bare)); }
         float lit=dot(outgoingLight,vec3(0.3,0.6,0.1)); T+=(dX.b-0.5)*3.0+clamp(lit*16.0,0.0,9.0)-4.0; float f=abs(dot(normalize(normal),normalize(vViewPosition))); outgoingLight=mix(outgoingLight,irPal(T)*(0.5+0.3*f+0.6*min(lit*2.2,0.8)),uIR); }
-#include <opaque_fragment>`);
+      // Loss view: the light stays as it is, the colour goes. A part that loses money is red, stronger with more money.
+      float kept=max(uLB,step(0.5,vLit)); if(uLoss>0.001&&uShow.x>0.5){ outgoingLight=mix(outgoingLight,mix(dot(outgoingLight,vec3(0.3,0.59,0.11))*vec3(0.95,0.98,1.02)*0.85,outgoingLight*1.06,kept),uLoss); }
+      else if(uLoss>0.001){ float s=uLB; for(int i=0;i<8;i++){ vec3 e=abs(vWp-uHC[i])/uHE[i]; float d=max(e.x,max(e.y,e.z)); s=max(s,uHT[i]*(1.0-smoothstep(1.0,1.05,d))); }
+        float g=dot(outgoingLight,vec3(0.3,0.59,0.11)); vec3 grey=g*vec3(0.95,0.98,1.02); outgoingLight=mix(outgoingLight,s>0.01?mix(grey,vec3(0.72,0.036,0.03)*(0.03+1.32*g/(1.0+0.7*g))*1.35,0.38+0.6*s):grey,uLoss); kept=step(0.01,s); }
+#include <opaque_fragment>
+#ifdef OPAQUE
+      if(uLoss>0.001&&uShow.y>0.5&&kept>0.5) gl_FragColor.a=-8.0;
+#endif`);
   };
   mat.customProgramCacheKey = () => `detail${grate ? 'G' : ''}${move ? 'M' : ''}${land ? 'L' : ''}${road ? 'R' : ''}`;
   return mat;

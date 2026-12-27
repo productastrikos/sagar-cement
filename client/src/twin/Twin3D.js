@@ -8,30 +8,26 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { limitOf, reading, worstFirst } from './model/tag';
 import { World } from './scene/world';
 import { assemblyOf } from './model/anatomy';
 import { skyMaterial } from './scene/materials';
+import { gradePass } from './scene/grade';
+import { showing } from './scene/detail';
+import { Album, bodyOf, lensOf, plateOf, rectOf } from './scene/gatecam';
+import { CAMERAS } from './model/cameras';
+import { num } from './model/signals';
 import { doing } from './model/trucks';
 
 const QUALITY = { high: { dpr: 2, ao: true, bloom: true, shadow: true }, balanced: { dpr: 1.35, ao: false, bloom: true, shadow: true }, lite: { dpr: 1, ao: false, bloom: false, shadow: false } };
 
-/** Final pass: a little sharpening so plate edges and railings stay crisp, then contrast on top of the soft tone curve. */
-function gradePass(size) {
-  const p = new OutputPass(); const u = p.uniforms; u.texel = { value: new THREE.Vector2(1 / size.width, 1 / size.height) }; const f = p.material.fragmentShader;
-  p.material.fragmentShader = f.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform vec2 texel;')
-    .replace('gl_FragColor = texture2D( tDiffuse, vUv );', `gl_FragColor = texture2D( tDiffuse, vUv ); { vec3 a=texture2D(tDiffuse,vUv+vec2(texel.x,0.0)).rgb; vec3 b=texture2D(tDiffuse,vUv-vec2(texel.x,0.0)).rgb; vec3 c=texture2D(tDiffuse,vUv+vec2(0.0,texel.y)).rgb; vec3 d=texture2D(tDiffuse,vUv-vec2(0.0,texel.y)).rgb; vec3 e=gl_FragColor.rgb; vec3 lo=min(e,min(min(a,b),min(c,d))); vec3 hi=max(e,max(max(a,b),max(c,d))); gl_FragColor.rgb=clamp(e+(e*4.0-a-b-c-d)*0.16,lo,hi); }`)
-    .replace('// color space', 'gl_FragColor.rgb=max(gl_FragColor.rgb,0.0); { float l=dot(gl_FragColor.rgb,vec3(0.2126,0.7152,0.0722)); vec3 g=mix(vec3(l),gl_FragColor.rgb,1.14); gl_FragColor.rgb=pow(max(g,0.0),vec3(1.24))*1.2; }\n// color space');
-  const set = p.setSize.bind(p); p.setSize = (w, h) => { set(w, h); u.texel.value.set(1 / w, 1 / h); }; return p;
-}
-
+const FOV = 34;
 /** A flight swings round what it looks at, so a view from the other side never passes through the plant. */
 function arc(p, t, f) {
   const s0 = new THREE.Spherical().setFromVector3(p.clone().sub(t)); const s1 = new THREE.Spherical().setFromVector3(f.pos.clone().sub(f.target)); return { s0, s1, turn: Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta)) };
 }
 /** Orbit camera with an eased flight. Any drag or scroll hands control back to the user at once. */
-function useRig(world, sel, motion, tour, apart, card) {
+function useRig(world, sel, motion, tour, apart, card, eye, asked) {
   const { camera, gl, size } = useThree(); const rig = useRef(null);
   useEffect(() => {
     const c = new OrbitControls(camera, gl.domElement); c.enableDamping = true; c.dampingFactor = 0.08; c.maxPolarAngle = Math.PI * 0.496; c.minDistance = 2.5; c.maxDistance = world.real ? 1500 : 1050; c.zoomSpeed = 0.9; c.screenSpacePanning = false; c.zoomToCursor = true;
@@ -41,18 +37,18 @@ function useRig(world, sel, motion, tour, apart, card) {
   }, [camera, gl, world]);
   const wide = Math.round((size.width / size.height) * 6);
   useEffect(() => {
-    const r = rig.current; if (!r || !size.width) return; const f = world.frame(sel, size.width / size.height, camera.fov, apart === 1 ? 1.85 : card ? 1.3 : 1); const first = !r.seen; r.seen = true; const at = world.bench.id; r.c.minDistance = at ? 1.4 : 2.5; r.c.maxDistance = at ? 70 : world.real ? 1500 : 1050;
+    const r = rig.current; if (!r || !size.width) return; const f = eye ? lensOf(world, eye) : world.frame(sel, size.width / size.height, FOV, apart === 1 ? 1.85 : card ? 1.3 : 1); const lens = eye ? eye.fov : FOV; r.eye = eye; r.c.enabled = !eye; const first = !r.seen; r.seen = true; const at = world.bench.id; r.c.minDistance = at ? 1.4 : 2.5; r.c.maxDistance = at ? 70 : world.real ? 1500 : 1050;
     // Going to the workbench and back is a cut, not a flight: the camera starts a little further out and settles.
     if (at !== r.at && (at || !first)) { camera.position.copy(f.pos).sub(f.target).multiplyScalar(at ? 1.22 : 1.12).add(f.target); r.c.target.copy(f.target); } r.at = at;
     if (first && !at) { camera.position.copy(motion ? f.pos.clone().sub(f.target).multiplyScalar(1.5).add(f.target).add(new THREE.Vector3(-90, 60, 0)) : f.pos); r.c.target.copy(f.target); }
-    if (!motion) { camera.position.copy(f.pos); r.c.target.copy(f.target); r.fly = null; return; }
-    const d = camera.position.distanceTo(f.pos); r.fly = { t: 0, dur: first ? 2.6 : THREE.MathUtils.clamp(0.9 + d / 420, 1, 2.2), p0: camera.position.clone(), t0: r.c.target.clone(), p1: f.pos, t1: f.target, ...arc(camera.position, r.c.target, f) }; r.idle = 0;
+    if (!motion) { camera.position.copy(f.pos); r.c.target.copy(f.target); r.fly = null; camera.fov = lens; camera.updateProjectionMatrix(); return; }
+    const d = camera.position.distanceTo(f.pos); r.fly = { t: 0, dur: first ? 2.6 : THREE.MathUtils.clamp(0.9 + d / 420, 1, 2.2), p0: camera.position.clone(), t0: r.c.target.clone(), p1: f.pos, t1: f.target, v0: camera.fov, v1: lens, ...arc(camera.position, r.c.target, f) }; r.idle = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [world, sel.eq, sel.cmp, sel.zone, sel.pc, wide, motion, tour, apart, card]);
+  }, [world, sel.eq, sel.cmp, sel.zone, sel.pc, wide, motion, tour, apart, card, eye, asked]);
   return (dt) => {
     const r = rig.current; if (!r) return null; const f = r.fly;
-    if (f) { f.t = Math.min(1, f.t + dt / f.dur); const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2; r.c.target.lerpVectors(f.t0, f.t1, k); camera.position.setFromSphericalCoords(THREE.MathUtils.lerp(f.s0.radius, f.s1.radius, k), THREE.MathUtils.lerp(f.s0.phi, f.s1.phi, k), f.s0.theta + f.turn * k).add(r.c.target); camera.position.y += Math.sin(k * Math.PI) * f.p0.distanceTo(f.p1) * 0.05; if (f.t >= 1) r.fly = null; } else r.idle += dt;
-    ride(r, world, camera, dt); r.c.autoRotate = motion && !sel.eq && !r.on && r.idle > 9; r.c.autoRotateSpeed = 0.28; r.c.update(); const low = world.bench.on ? 0.3 : 1.6; if (camera.position.y < low) camera.position.y = low;
+    if (f) { f.t = Math.min(1, f.t + dt / f.dur); const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2; r.c.target.lerpVectors(f.t0, f.t1, k); camera.position.setFromSphericalCoords(THREE.MathUtils.lerp(f.s0.radius, f.s1.radius, k), THREE.MathUtils.lerp(f.s0.phi, f.s1.phi, k), f.s0.theta + f.turn * k).add(r.c.target); camera.position.y += Math.sin(k * Math.PI) * f.p0.distanceTo(f.p1) * 0.05; if (f.v0 !== f.v1) { camera.fov = THREE.MathUtils.lerp(f.v0, f.v1, k); camera.updateProjectionMatrix(); } if (f.t >= 1) r.fly = null; } else r.idle += dt;
+    ride(r, world, camera, dt); r.c.autoRotate = motion && !sel.eq && !eye && !r.on && r.idle > 9; r.c.autoRotateSpeed = 0.28; r.c.update(); const low = world.bench.on ? 0.3 : 1.6; if (camera.position.y < low) camera.position.y = low;
     // Depth precision follows the distance: thin plates close up, road markings from far away.
     const near = THREE.MathUtils.clamp(camera.position.distanceTo(r.c.target) * 0.012, 0.15, 5); if (Math.abs(near - camera.near) > camera.near * 0.15) { camera.near = near; camera.updateProjectionMatrix(); } return r.c.target;
   };
@@ -67,10 +63,10 @@ function ride(r, world, camera, dt) {
   if (r.near > 0.01) { r.near *= Math.exp(-dt * 1.4); d.copy(camera.position).sub(at); const l = d.length(); if (l > 30) camera.position.copy(at).add(d.multiplyScalar((30 + (l - 30) * Math.exp(-dt * 2.6)) / l)); }
 }
 
-function Scene({ world, state, labels, plates, nav, onPick, onTruck, onHover, quality, onSlow, tour, shot }) {
+function Scene({ world, state, labels, plates, nav, eyes, onPick, onTruck, onHover, quality, onSlow, tour, shot }) {
   const { gl, scene, camera, size, advance } = useThree(); const m = world.mood; const q = QUALITY[quality]; const aoPass = useRef(null);
   useEffect(() => { world.set(state); }, [world, state]); // before the rig, which asks the world where to stand
-  const step = useRig(world, state.sel, state.motion, tour, state.view === 'explode' ? 1 : state.view === 'parts' ? 2 + Math.round((state.apart ?? 1) * 4) : 0, !!state.lift);
+  const step = useRig(world, state.sel, state.motion, tour, state.view === 'explode' ? 1 : state.view === 'parts' ? 2 + Math.round((state.apart ?? 1) * 4) : 0, !!state.lift, state.eye || null, world.real && state.answer ? (state.answer.link ? 2 : 1) : 0);
   useEffect(() => {
     const pm = new THREE.PMREMGenerator(gl); const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), skyMaterial(m, true)); const room = new THREE.Scene(); room.add(dome); const env = pm.fromScene(room, 0.02, 0.1, 100); dome.geometry.dispose(); dome.material.dispose(); scene.environment = env.texture; scene.environmentIntensity = m.env; scene.fog = new THREE.Fog(m.fog, m.fogNear, m.fogFar); scene.background = m.fog;
     gl.localClippingEnabled = true; gl.toneMapping = THREE.AgXToneMapping; gl.toneMappingExposure = m.exposure; gl.shadowMap.type = THREE.PCFSoftShadowMap; pm.dispose();
@@ -87,7 +83,7 @@ function Scene({ world, state, labels, plates, nav, onPick, onTruck, onHover, qu
     c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width / 2, size.height / 2), ...m.bloom)); c.addPass(gradePass(size)); return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, scene, camera, q, m]);
-  useEffect(() => () => composer?.dispose(), [composer]);
+  useEffect(() => { showing.value.y = composer ? 1 : 0; return () => composer?.dispose(); }, [composer]); // without the last step nothing reads the marks
   useEffect(() => { if (composer) { composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(size.width, size.height); } if (world.plume) world.plume.material.uniforms.px.value = size.height * gl.getPixelRatio() * 1.1; world.streams.mesh.material.uniforms.px.value = size.height * gl.getPixelRatio() * 1.6; }, [composer, size, gl, world, q]);
 
   // Picking: a click is a press that did not move. Hover is sampled once a frame.
@@ -100,6 +96,7 @@ function Scene({ world, state, labels, plates, nav, onPick, onTruck, onHover, qu
     return () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerdown', down); el.removeEventListener('pointerup', up); el.removeEventListener('pointerleave', leave); };
   }, [gl, camera, world, ray]);
 
+  const album = useMemo(() => new Album(world, CAMERAS), [world]); useEffect(() => { world.album = album; if (world.traffic.on) world.traffic.sim.album = album; return () => album.dispose(); }, [world, album]);
   const last = useRef(null); const perf = useRef({ n: 0, sum: 0, warm: 0 }); const v = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1); const target = step(dt); lift(camera, gl.domElement, state.lift, size, dt, state.motion); world.tick(dt, camera, target);
@@ -111,13 +108,14 @@ function Scene({ world, state, labels, plates, nav, onPick, onTruck, onHover, qu
     if (q.shadow && world.shadowDirty > 0) { world.shadowDirty -= 1; gl.shadowMap.needsUpdate = true; }
     // The occlusion pass cannot see cuts or faded machines, so it rests while a machine is opened. Its reach follows the distance.
     if (aoPass.current) { const on = state.view === 'parts' ? !state.sel.pc : (!state.sel.eq || (state.view === 'solid' && !state.isolate)) && !state.trace; const a = aoPass.current; const reach = THREE.MathUtils.clamp(world.focus.d * 0.014, 0.3, 4.5); if (Math.abs(reach - (a.reach || 0)) > 0.12 * reach) { a.reach = reach; a.updateGtaoMaterial({ radius: reach, thickness: reach * 0.7 }); } a.blendIntensity = THREE.MathUtils.damp(a.blendIntensity, on ? m.ao : 0, 7, dt); a.enabled = a.blendIntensity > 0.02; }
+    if (album.tick(gl, scene, !!composer, state.sel.zone === 'gate')) world.traffic.tick(0, camera, world.state, ...world.posts);
     if (composer) composer.render(dt); else gl.render(scene, camera);
-    placeLabels(labels.current, world, camera, size, v); placePlates(plates.current, labels.current, world, camera, size, v); placeNav(nav.current, camera, target, size, world.bench.on ? world.bench.def.mm / 1000 : 1);
+    placeLabels(labels.current, world, camera, size, v); placePlates(plates.current, labels.current, world, camera, size, v); placeEyes(eyes.current, world, camera, size, state.eye); placeNav(nav.current, camera, target, size, world.bench.on ? world.bench.def.mm / 1000 : 1);
     // Step the quality down on slow machines, after a warm-up.
     const f = perf.current; f.warm += 1; if (f.warm > 90 && document.visibilityState === 'visible') { f.sum += raw; f.n += 1; if (f.n === 60) { if (f.sum / 60 > 0.036) { onSlow(); f.warm = 0; } f.n = 0; f.sum = 0; } }
   }, 1);
   // Development only: lets a test drive frames by hand when the tab is in the background.
-  useEffect(() => { if (process.env.NODE_ENV !== 'production') { let t = performance.now() / 1000; window.__twin = { world, gl, scene, camera, composer, step: (n = 60, dt = 0.05) => { for (let i = 0; i < n; i++) { t += dt; advance(t, true); } } }; } }, [world, gl, scene, camera, composer, advance]);
+  useEffect(() => { if (process.env.NODE_ENV !== 'production') { let t = performance.now() / 1000; window.__twin = { world, gl, scene, camera, composer, album, step: (n = 60, dt = 0.05) => { for (let i = 0; i < n; i++) { t += dt; advance(t, true); } } }; } }, [world, gl, scene, camera, composer, album, advance]);
   useEffect(() => { if (shot) shot.current = () => { if (composer) composer.render(0); else gl.render(scene, camera); return gl.domElement.toDataURL('image/jpeg', 0.88); }; }, [shot, composer, gl, scene, camera]);
   return <primitive object={world.root} />;
 }
@@ -154,10 +152,18 @@ const NEAREST = [];
 function placePlates(root, labels, world, camera, size, v) {
   if (!root) return; const F = world.traffic; const show = F.on && F.group.visible && !world.bench.on && world.state.layers.labels; const list = show ? F.named(root.children.length, 150, NEAREST) : (NEAREST.length = 0, NEAREST); const taken = labels?._taken ? [...labels._taken] : []; const top = labels?._top || 8;
   [...root.children].forEach((el, i) => {
-    const o = list[i]; const hide = () => { if (el._on !== 0) { el._on = 0; el.style.opacity = 0; el.style.pointerEvents = 'none'; } }; if (!o) { hide(); return; } const t = o.t; const sel = t.id === world.state.truck; const text = doing(t); if (el._t !== text || el._id !== t.id) { el._t = text; el._id = t.id; el.dataset.id = t.id; el.querySelector('b').textContent = t.plate; el.querySelector('span').textContent = text; el._w = 0; } if (el._s !== sel) { el._s = sel; el.classList.toggle('is-on', sel); }
+    const o = list[i]; const hide = () => { if (el._on !== 0) { el._on = 0; el.style.opacity = 0; el.style.pointerEvents = 'none'; } }; if (!o) { hide(); return; } const t = o.t; const sel = t.id === world.state.truck; const text = doing(t); const over = t.plan !== 'limestone' && t.min > 120 ? `${Math.round(t.min)} min` : ''; if (el._over !== over) { el._over = over; el.querySelector('em').textContent = over; el._w = 0; } if (el._t !== text || el._id !== t.id) { el._t = text; el._id = t.id; el.dataset.id = t.id; el.querySelector('b').textContent = t.plate; el.querySelector('span').textContent = text; el._w = 0; } if (el._s !== sel) { el._s = sel; el.classList.toggle('is-on', sel); }
     if (!F.anchor(t.id, v)) { hide(); return; } v.project(camera); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) { hide(); return; } const x = (v.x * 0.5 + 0.5) * size.width; const y = (-v.y * 0.5 + 0.5) * size.height; const w = el._w || (el._w = el.offsetWidth); const h = el._h || (el._h = el.offsetHeight); const L = x - w / 2; const T = y - h - 6; if (T < top || L < 4 || L + w > size.width - 4 || (!sel && taken.some((r) => L < r[2] + 4 && L + w > r[0] - 4 && T < r[3] + 3 && T + h > r[1] - 3))) { hide(); return; } taken.push([L, T, L + w, T + h]);
     el.style.transform = `translate(${L.toFixed(1)}px,${T.toFixed(1)}px)`; if (el._on !== 1) { el._on = 1; el.style.opacity = 1; el.style.pointerEvents = 'auto'; }
   });
+}
+
+/** Boxes round what a gate camera recognises: each lorry, and its number plate once it has been read. */
+function placeEyes(root, world, camera, size, eye) {
+  if (!root || !eye) return; const F = world.traffic; const list = F.on && Math.abs(camera.fov - eye.fov) < 0.3 ? [...F.place.values()].filter((o) => o.t && o.seen && o.dist < 75 && o.t.plan !== 'limestone').sort((a, b) => a.dist - b.dist) : []; let n = 0; const kids = root.children;
+  const put = (r, kind, text) => { const el = kids[n]; if (!el || !r) return; const w = (r[2] - r[0]) * size.width; const h = (r[3] - r[1]) * size.height; if (w < 9 || h < 5) return; n += 1; if (el._k !== kind) { el._k = kind; el.className = `is-${kind}`; } if (el._t !== text) { el._t = text; el.firstChild.textContent = text; } el.style.transform = `translate(${(r[0] * size.width).toFixed(1)}px,${(r[1] * size.height).toFixed(1)}px)`; el.style.width = `${w.toFixed(1)}px`; el.style.height = `${h.toFixed(1)}px`; if (!el._on) { el._on = 1; el.style.opacity = 1; } };
+  for (const o of list.slice(0, 5)) { const b = rectOf(bodyOf(o), camera); if (!b) continue; const read = o.t.leg >= 1 || o.t.state !== 'road'; put(b, 'lorry', read ? '' : 'Lorry'); const front = Math.cos(o.h) * (camera.position.x - o.x) - Math.sin(o.h) * (camera.position.z - o.z) > 0; put(rectOf(plateOf(o, front, 1.35), camera), 'plate', read ? o.t.plate : ''); }
+  for (; n < kids.length; n += 1) if (kids[n]._on) { kids[n]._on = 0; kids[n].style.opacity = 0; }
 }
 
 const NICE = [0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
@@ -170,22 +176,25 @@ function placeNav(root, camera, target, size, unit) {
 export default function Twin3D({ equipment, type, plant, yard, dark, tokens, state, labels, onPick, onTruck, onSim, quality, onQuality, tour, shot }) {
   const world = useMemo(() => new World({ equipment, type, dark, tokens, plant, yard }), [plant, type, dark, tokens]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => world.dispose(), [world]); useEffect(() => { world.traffic.feed(yard); }, [world, yard]); useEffect(() => { onSim(world.traffic.on ? world.traffic.sim : null); return () => onSim(null); }, [world, onSim]);
-  const box = useRef(null); const plates = useRef(null); const nav = useRef(null); const [hover, setHover] = useState(null); const full = useMemo(() => ({ ...state, hover: hover?.eq || null, hoverPc: hover?.pc || null }), [state, hover]);
+  const box = useRef(null); const plates = useRef(null); const nav = useRef(null); const eyes = useRef(null); const [hover, setHover] = useState(null); const [lorry, setLorry] = useState(null); const full = useMemo(() => ({ ...state, hover: hover?.eq || null, hoverPc: hover?.pc || null }), [state, hover]);
+  const lt = lorry != null && world.traffic.on ? world.traffic.sim.trucks.find((q) => q.id === lorry) : null; const free = yard?.freeMin || 120;
   const he = hover && equipment.find((e) => e.id === hover.eq); const hc = he && hover.cmp && he.comps.find((c) => c.id === hover.cmp); const why = he && !hc && !he.comps.some((c) => c.signals.some((q) => q.rag === 'critical' || q.rag === 'warning')) ? labels.find((l) => l.eq === he.id)?.why : null; const hp = hc && hover.pc ? assemblyOf(he, hc.part)?.pieces.find((p) => p.id === hover.pc) : null;
   return (
     <>
-      <Canvas shadows dpr={[1, QUALITY[quality].dpr]} camera={{ fov: 34, near: 1, far: 3600, position: [300, 260, 420] }} gl={{ antialias: quality === 'lite', powerPreference: 'high-performance', preserveDrawingBuffer: false }}>
-        <Scene world={world} state={full} labels={box} plates={plates} nav={nav} onPick={onPick} onTruck={onTruck} onHover={setHover} quality={quality} onSlow={() => onQuality(quality === 'high' ? 'balanced' : 'lite', true)} tour={tour} shot={shot} />
+      <Canvas shadows dpr={[1, QUALITY[quality].dpr]} camera={{ fov: FOV, near: 1, far: 3600, position: [300, 260, 420] }} gl={{ antialias: quality === 'lite', powerPreference: 'high-performance', preserveDrawingBuffer: false }}>
+        <Scene world={world} state={full} labels={box} plates={plates} nav={nav} eyes={eyes} onPick={onPick} onTruck={onTruck} onHover={setHover} quality={quality} onSlow={() => onQuality(quality === 'high' ? 'balanced' : 'lite', true)} tour={tour} shot={shot} />
       </Canvas>
-      <div className="dt-labels" ref={box}>
+      <div className="dt-labels" ref={box} hidden={!!state.eye}>
         {labels.map((l) => (
-          <button key={l.key} type="button" tabIndex={-1} data-eq={l.eq} data-cmp={l.cmp || ''} data-pc={l.pc || ''} data-p={l.p} className={`dt-label rag-${l.rag || 'none'} ${l.cmp ? 'is-cmp' : ''} ${l.on ? 'is-on' : ''}`} onClick={() => onPick(l.pick)} onMouseEnter={() => setHover({ eq: l.eq, cmp: l.cmp || null, pc: l.pc || null })} onMouseLeave={() => setHover(null)} ref={(el) => { if (el) { el._w = 0; el._h = 0; } }}>
+          <button key={l.key} type="button" tabIndex={-1} data-eq={l.eq} data-cmp={l.cmp || ''} data-pc={l.pc || ''} data-p={l.p} className={`dt-label rag-${l.rag || 'none'} ${l.cmp ? 'is-cmp' : ''} ${l.on ? 'is-on' : ''} ${l.loss ? 'is-loss' : ''}`} onClick={() => onPick(l.pick)} onMouseEnter={() => setHover({ eq: l.eq, cmp: l.cmp || null, pc: l.pc || null })} onMouseLeave={() => setHover(null)} ref={(el) => { if (el) { el._w = 0; el._h = 0; } }}>
             {(l.rag === 'critical' || l.rag === 'warning') && <i />}<span>{l.text}</span><small>{l.code}</small>{l.tag && <em>{l.tag}</em>}{l.value && <b>{l.value}</b>}
           </button>
         ))}
       </div>
-      <div className="dt-labels dt-plates" ref={plates}>{[0, 1, 2, 3, 4].map((i) => <button key={i} type="button" tabIndex={-1} className="dt-lorry" onClick={(e) => onTruck(+e.currentTarget.dataset.id)}><b /><span /></button>)}</div>
-      <div className="dt-nav" ref={nav} aria-hidden="true"><span className="dt-scale"><b /><i /></span><svg viewBox="-20 -20 40 40" width="36" height="36"><circle r="13" /><g><path d="M0 -12 L4 5 L0 2 L-4 5 Z" /><path className="tick" d="M13 0h3M-13 0h-3M0 13v3" /><text y="-14.5">N</text></g></svg></div>
+      <div className="dt-labels dt-plates" ref={plates} hidden={!!state.eye}>{[0, 1, 2, 3, 4].map((i) => <button key={i} type="button" tabIndex={-1} className="dt-lorry dt-gate-tag" onClick={(e) => onTruck(+e.currentTarget.dataset.id)} onMouseEnter={(e) => setLorry(+e.currentTarget.dataset.id)} onMouseLeave={() => setLorry(null)}><b /><span /><em /></button>)}</div>
+      {state.eye && <div className="dt-eye" aria-hidden="true"><p><b>{state.eye.id}</b>{state.eye.name}<small>Drawn from the model, not video</small></p><div ref={eyes}>{Array.from({ length: 16 }, (_, i) => <i key={i}><span /></i>)}</div></div>}
+      <div className="dt-nav" ref={nav} aria-hidden="true" hidden={!!state.eye}><span className="dt-scale"><b /><i /></span><svg viewBox="-20 -20 40 40" width="36" height="36"><circle r="13" /><g><path d="M0 -12 L4 5 L0 2 L-4 5 Z" /><path className="tick" d="M13 0h3M-13 0h-3M0 13v3" /><text y="-14.5">N</text></g></svg></div>
+      {lt && <div className="dt-hover" aria-hidden="true"><header><b>{lt.plate}</b></header><div><span>Load</span><b>{lt.grade}</b></div><div><span>Now</span><b>{doing(lt)}</b></div><div><span>Stay</span><b className={lt.min > free ? 'dt-gate-late' : ''}>{Math.round(lt.min)} of {free} min</b></div>{lt.min > free && <div><span>Detention so far</span><b className="dt-gate-late">₹{num(((lt.min - free) / 60) * (yard?.detentionRsH || 1500))}</b></div>}</div>}
       {hp && <div className="dt-hover" aria-hidden="true"><header><b>{hp.name}</b><small>{he.code}</small></header><p>{hp.spec}</p></div>}
       {he && !hp && <div className="dt-hover" aria-hidden="true"><header><b>{hc ? hc.name : he.name}</b><small>{he.code}</small></header>{why && <div className={why.rag === 'critical' ? 'is-bad' : 'is-warn'}><span>{why.label}</span><b>{why.value}{why.unit ? ` ${why.unit}` : ''}</b><small>for the whole zone</small></div>}{worstFirst(hc ? hc.signals : he.comps.flatMap((c) => c.signals)).slice(0, 3).map((q) => <div key={q.id + q.label} className={q.rag === 'critical' ? 'is-bad' : q.rag === 'warning' ? 'is-warn' : ''}><span>{q.label}</span><b>{reading(q)}</b><small>{limitOf(q)}</small></div>)}</div>}
     </>

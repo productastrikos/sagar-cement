@@ -12,6 +12,7 @@ export const INSIDE = new Set(['kiln', 'preheater', 'cooler', 'vrm', 'ballmill',
  * solid  sits outside the casing, so the machine stays closed
  */
 const SHOTS = {
+  gate: { anpr: { p: [-5, 2.4, 6], dir: [-0.35, 0.14, -1], half: 8.5 }, wb: { p: [-20, 1.7, -11.5], dir: [-0.8, 0.3, -1], half: 6.6 } },
   kiln: {
     burner: { at: [0.76, 0.42, 0.5], dir: [0.12, 0.2, 1], k: 0.24 },
     drive: { at: [0.52, 0.34, 0.8], dir: [0.4, 0.3, 1], k: 0.36, solid: true },
@@ -50,7 +51,19 @@ const COVERED = { vrm: ['gearbox'], crusher: ['analyser'], preheater: ['idfan'],
 
 /** On the surveyed site some machines have a neighbour in front of them: look over it. */
 export const OVER = { admin: [0.42, 1.25, 0.8] };
-export const shotOf = (eq, part) => SHOTS[eq.look]?.[part] || SHOTS[eq.model]?.[part] || null;
+/**
+ * Views of the gate zone, in the gate's own frame. p = the point looked at, dir = where the camera stands seen from it,
+ * half = half the height of the picture in metres. std and real are the two kinds of site; the lanes are the same at both.
+ */
+const LANES = {
+  in: { p: [-9.4, 2.1, 4.6], dir: [0.34, 0.17, -1], half: 4.6 }, mid: { p: [-0.4, 2.1, 4.6], dir: [-0.62, 0.2, -1], half: 4.6 }, out: { p: [7.8, 2.0, 0.6], dir: [0.52, 0.2, 0.9], half: 5.2 },
+  cams: { p: [-5, 2.4, 6], dir: [-0.35, 0.14, -1], half: 8.5 }, wb: { p: [-20, 1.7, -11.5], dir: [-0.8, 0.3, -1], half: 6.6 },
+};
+export const GATE_VIEWS = {
+  std: { ...LANES, first: { p: [-23, 2, 19], dir: [-0.5, 0.42, 1], half: 31 }, yard: { p: [-34, 1.5, 37], dir: [-0.6, 0.4, 0.85], half: 17 }, call: { p: [-18.9, 3.0, 27.4], dir: [-0.8, 0.1, 0.75], half: 4.2 } },
+  real: { ...LANES, first: { p: [-22, 2, 5], dir: [-0.45, 0.42, 1], half: 27 }, yard: { p: [-46, 1.5, 14.5], dir: [-0.42, 0.4, 1], half: 17 }, call: { p: [-26.1, 3.0, 12.5], dir: [-0.8, 0.1, 0.75], half: 4.2 } },
+};
+export const shotOf = (eq, part) => (eq.model === 'gate' && part === 'yard' && GATE_VIEWS[eq.real ? 'real' : 'std'].yard) || SHOTS[eq.look]?.[part] || SHOTS[eq.model]?.[part] || null;
 /** Opened or closed when a machine, or one part of it, is first selected. */
 export function viewOf(eq, part) {
   if (!eq) return 'solid'; const cut = INSIDE.has(eq.model); if (!part) return cut ? 'cut' : 'solid';

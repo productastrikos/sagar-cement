@@ -4,7 +4,7 @@ The twin shows one plant as a single live model that you can open down to one si
 
 Working on another part of the dashboard? Start with [CHANGES.md](CHANGES.md): what changed, how to link to a machine, and what you can reuse.
 
-Route: `/twin` (menu item: Digital twin). Data: `GET /api/twin?plant=ID`, described in `server/twin/README.md`. The address keeps the view: `plant`, `mode` (`why`, `whatif`), `zone`, `eq`, `cmp`, `pc`, `sig`.
+Route: `/twin` (menu item: Digital twin). Data: `GET /api/twin?plant=ID`, described in `server/twin/README.md`. The address keeps the view: `plant`, `mode` (`why`, `whatif`), `zone`, `eq`, `cmp`, `pc`, `sig`, and `lot` for the way of one cement lot.
 
 ## What the page does
 
@@ -14,7 +14,7 @@ Route: `/twin` (menu item: Digital twin). Data: `GET /api/twin?plant=ID`, descri
 | **Why** | The cause-and-effect chain of each open advisory, step by step on the model, with evidence and actions a person approves. "Follow a tonne" shows when a change here reaches the rest of the plant. |
 | **What-if** | Ready-made playbooks, typed scenarios, levers and disturbances, a plan finder, a timed procedure for the shift, scenario comparison and a report. |
 | **Time machine** | 24 h, 7 days or 30 days, back and ahead. Zone colours follow the chosen moment. Any KPI can be plotted, and a moment can be pinned. |
-| **Guided** | Walk the process, AI patrol (the machines that need attention) and Play the incident (admin only). |
+| **Guided** | Walk the process, AI patrol (the losses, largest first) and Play the incident (admin only). |
 | **Ask S!a** | Questions about what is on screen. |
 
 ## Files in this folder
@@ -28,7 +28,7 @@ Route: `/twin` (menu item: Digital twin). Data: `GET /api/twin?plant=ID`, descri
 | `TwinPlan.js` | The small zone map. Used by `pages/Command.js` as the command centre's mini map, so keep its props (`zones`, `flow`, `overlay`, `selected`, `onSelect`, `compact`) and its default export. |
 | `twin.css` | Every twin style rule. Imported by `Twin.js` and `TwinPlan.js`. |
 | `scene/` | The 3D plant, no React. `world.js` owns the scene. `machines.js`, `pyro.js` and `utilities.js` build the machines from `parts.js` (motors, gearboxes, fans, valves, ladders, stairs). `packing.js` is the packing plant. `site.js` is the ground plan and conveyors of the standard plants; `gudipadu.js`, `gudipaduLand.js` and `gudipaduPlant.js` are the surveyed Gudipadu works. `shots.js` says how the camera frames each part and whether the machine opens. `bench.js` is the workbench where a part is taken apart, `assemblies.js` the 46 assemblies it can show. `detail.js` makes the surface textures and weathering, `materials.js` holds every physical colour (HSL), `kit.js` the building helpers. |
-| `model/` | Calculations, no React and no DOM. `whatif.js` the what-if model, `playbooks.js` the ready-made cases, `say.js` the typed-scenario reader, `answer.js` the twin's own answers, `deep.js` the curves inside a machine, `anatomy.js` the pieces of every assembly and how each fails, `rootcause.js` the ranking of likely causes, `trucks.js` and `lanes.js` the lorry simulation, `stops.js` the played stop, `thermal.js` surface temperatures, `events.js` the marks on the time machine, `signals.js` shared helpers. |
+| `model/` | Calculations, no React and no DOM. `whatif.js` the what-if model, `playbooks.js` the ready-made cases, `say.js` the typed-scenario reader, `answer.js` the twin's own answers, `deep.js` the curves inside a machine, `anatomy.js` the pieces of every assembly and how each fails, `rootcause.js` the ranking of likely causes, `trucks.js` and `lanes.js` the lorry simulation, `stops.js` the played stop, `thermal.js` surface temperatures, `loss.js` and `lot.js` the two grey views, `gate.js`, `plates.js`, `cameras.js` and `gateplan.js` the gate, `questions.js` ready questions for Ask S!a, `events.js` the marks on the time machine, `signals.js` shared helpers. |
 | `panels/` | The side panel, the dock under the stage and the cards. |
 
 ## The what-if model
@@ -64,6 +64,30 @@ Every part opens on a workbench as a set of pieces: bearings, seals, bolts, line
 
 To add an assembly: add it to `anatomy.js`, draw it in `BENCH` with the same piece ids, and point the part at it in `OF`.
 
+## What costs money now
+
+The panel starts from Sagar's own problems, not from a list of AI models. `panels/Pain.js` shows `data.pain`; the rules and sums are in `server/twin/` (see its README).
+
+- Three figures that are never added together: raised in an advisory, raised by nobody, and a cost that comes once if a machine breaks down.
+- Each line opens to its sum in words, a table of where the money goes, the next step with the person who does it, and the models that see, expect or advise on it (`panels/Watch.js`: what each model read, what it would get wrong, how far to trust it).
+- "Not explained yet" is always shown. A loss that needs data Sagar has not given is listed and not counted.
+
+## The grey views
+
+The plant goes grey and only the answer keeps its colour. `World.answer()` takes `{ by, link }`.
+
+- **Losses in red** (`model/loss.js`): the machines that lose money, deeper red for more. The scale differs at each plant, so never compare the red of two plants.
+- **Where this cement came from** (`model/lot.js`, `panels/Lot.js`): one lot followed back through its own kiln line, mill and silo, with what its strength was lost to and how early that could have been known. Links carry `line` and `mill`, and each belt has a `slot`, so only its own route stays lit.
+- The surfaces that keep their colour write a value below zero into the alpha channel; the last step of the picture (`scene/grade.js`) takes the colour out of everything else. In Lite quality that step is missing, so trees and sky keep their colour.
+
+## The gate
+
+- `scene/gate.js`, `yard.js`, `boards.js`, `gatesigns.js` and `gear.js` draw the canopy, booths, barriers, weighbridges, holding yard, call board and lane signs. `scene/people.js` and `staff.js` draw the people. `model/gateplan.js` holds where everything stands.
+- Order of events: road, holding yard, called by number on the board, plate read at the barrier, checks, weighbridge. First come, first served for each kind of load.
+- `scene/gatecam.js` takes a real picture of the lorry at the barrier from where the camera hangs, and the close-up of its plate. The page says "Drawn from the model, not video". No faces are read.
+- `model/plates.js` decides how sure the reading is. Under the limit the barrier waits and a person confirms or types the number. "Play a misread plate" shows it.
+- `model/gate.js` works out the card: who passes 120 minutes, why the line is slow, what to do now and what that saves. It uses the moving lorries, so card and picture always agree. Plates, bookings and papers are made up.
+
 ## Thermal view
 
 `model/thermal.js` gives the outside of every part a temperature: from a live sensor on that surface, worked out from a live temperature inside, or a typical value. The panel says which. `World.warm()` hands them to the machine's shader as up to eight boxes (`irGroup` in `scene/detail.js`); `infra.value` turns the view on for every surface at once. The palette is `IR` in `scene/materials.js`; the legend in `Twin.js` and `twin.css` must follow it. A machine's thermal values must be set before its first picture, because the shader takes them when it is built.
@@ -79,7 +103,7 @@ To add an assembly: add it to `anatomy.js`, draw it in `BENCH` with the same pie
 
 - No surface repeats. `scene/detail.js` reads its texture at shifted places and mixes the readings, so a pattern never lines up. Walls and plates keep their joints, with each piece shaded on its own.
 - `scene/land.js` paints a site map from the plant's real roads, yards and planting. The ground shader and the trees both read it, so grass stops where lorries drive. The shader shapes each plant from its own seed.
-- `model/trucks.js` runs every lorry through its journey: gate, empty weighing, call, bay, loading, sheeting, full weighing, seal, out. `model/lanes.js` holds the lanes. `scene/trucks.js` only draws the result.
+- `model/trucks.js` runs every lorry through its journey: holding yard, call, gate, empty weighing, bay, loading, sheeting, full weighing, seal, out. `model/lanes.js` holds the lanes. `scene/trucks.js` only draws the result.
 - The number queueing, the bay rates and a stopped weighbridge come from `/api/twin`. Standing times run six times faster than at the works (`PACE`); the page says so. Lorry numbers and customers are made up.
 - `scene/bags.js` is the one cement bag: woven tapes, printed face, valve corner and chain-stitched ends. The packers, belts, lorries and the workbench all use it. Thread is modelled on the nearest bags only.
 

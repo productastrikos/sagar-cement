@@ -95,12 +95,12 @@ function funnelS(w0, d0, w1, d1, h, ox, oz) {
 
 /* ── Packed buffers ─────────────────────────────────────────────────────── */
 class Bin {
-  constructor(plain) { this.plain = plain; this.n = 0; this.m = 0; this.p = new Float32Array(3072); this.q = new Int16Array(4096); this.u = new Float32Array(2048); this.t = plain ? new Float32Array(3072) : new Uint8Array(4096); this.s = plain ? null : new Uint8Array(4096); this.i = new Uint32Array(6144); }
-  room(v, k) { if ((this.n + v) * 3 > this.p.length) { const c = Math.max(this.n + v, (this.p.length / 3) * 2); this.p = grow(this.p, c * 3); this.q = grow(this.q, c * 4); this.u = grow(this.u, c * 2); this.t = grow(this.t, c * (this.plain ? 3 : 4)); if (this.s) this.s = grow(this.s, c * 4); } if (this.m + k > this.i.length) this.i = grow(this.i, this.m + k); }
+  constructor(plain) { this.plain = plain; this.n = 0; this.m = 0; this.p = new Float32Array(3072); this.q = new Int16Array(4096); this.u = new Float32Array(2048); this.t = plain ? new Float32Array(3072) : new Uint8Array(4096); this.s = plain ? null : new Uint8Array(4096); this.i = new Uint32Array(6144); this.l = null; }
+  room(v, k) { if ((this.n + v) * 3 > this.p.length) { const c = Math.max(this.n + v, (this.p.length / 3) * 2); this.p = grow(this.p, c * 3); this.q = grow(this.q, c * 4); this.u = grow(this.u, c * 2); this.t = grow(this.t, c * (this.plain ? 3 : 4)); if (this.s) this.s = grow(this.s, c * 4); if (this.l) this.l = grow(this.l, c); } if (this.m + k > this.i.length) this.i = grow(this.i, this.m + k); }
   geometry(name) {
     const g = new THREE.BufferGeometry(); const n = this.n; const A = (a, k, norm) => new THREE.BufferAttribute(a.slice(0, n * k), k, norm);
     g.setAttribute('position', A(this.p, 3)); g.setAttribute('normal', A(this.q, 4, true));
-    if (name === 'sign') g.setAttribute('uv', A(this.u, 2)); else if (this.plain) g.setAttribute('color', A(this.t, 3)); else { g.setAttribute('uvm', A(this.u, 2)); g.setAttribute('tint', A(this.t, 4, true)); g.setAttribute('srf', A(this.s, 4, true)); }
+    if (name === 'sign') g.setAttribute('uv', A(this.u, 2)); else if (this.plain) g.setAttribute('color', A(this.t, 3)); else { g.setAttribute('uvm', A(this.u, 2)); g.setAttribute('tint', A(this.t, 4, true)); g.setAttribute('srf', A(this.s, 4, true)); } if (this.l) { g.userData.slots = this.l.slice(0, n); g.setAttribute('lit', new THREE.BufferAttribute(new Uint8Array(n), 1)); }
     g.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(this.i.subarray(0, this.m)) : this.i.slice(0, this.m), 1)); return g;
   }
 }
@@ -125,11 +125,12 @@ export class Kit {
    * Store the scratch shape. Options:
    *   m std | grate | glass | glow | base (never cut open: foundations)     s, r, mt, d  override layer, roughness, metal, dust     k colour gain
    *   inner seen only when opened      cut inner, but cut with the outside      spin turns with the part
+   *   slot which belt or pipe this is, so one route can keep its colour (World.answer)
    *   sub  piece that turns alone      fine drawn only near the camera          tint(position) → colour
    */
   put(color, o0 = {}, mx = null) {
     const o = Object.keys(this.defs).length ? { ...this.defs, ...o0 } : o0; const m = o.m === 'steel' || o.m === 'paint' || !o.m ? 'std' : o.m; const plain = m === 'glow' || m === 'glass' || m === 'sign'; const key = `${m}|${o.inner ? 1 : 0}|${o.cut ? 1 : 0}|${o.fine ? 1 : 0}|${o.sub ? `s:${o.sub}` : o.spin ? 'r' : ''}`;
-    let b = this.cur.bins.get(key); if (!b) this.cur.bins.set(key, b = new Bin(plain)); b.room(nv, ni);
+    let b = this.cur.bins.get(key); if (!b) this.cur.bins.set(key, b = new Bin(plain)); b.room(nv, ni); if (o.slot && !plain) { if (!b.l) b.l = new Uint8Array(b.p.length / 3); b.l.fill(o.slot, b.n, b.n + nv); }
     const T = this.top && !o.sub ? (mx ? M0.multiplyMatrices(this.top, mx) : this.top) : mx; const e = T ? T.elements : null; if (T) nm3.getNormalMatrix(T); const f = nm3.elements;
     const c = colorOf(color, o.k ?? 1); const sf = surfaceOf(color); const L = LAYERS[o.s || sf.s].i; const R = Math.round((o.r ?? sf.r) * 255); const Me = Math.round((o.mt ?? sf.mt) * 255); const D = Math.round((o.inner && !o.cut ? 0 : o.d ?? sf.d) * 255); const at = b.n; const s8 = (x) => Math.min(255, Math.round(Math.sqrt(Math.max(0, x)) * 255)); let cr = s8(c.r); let cg = s8(c.g); let cb = s8(c.b);
     for (let i = 0; i < nv; i++) {

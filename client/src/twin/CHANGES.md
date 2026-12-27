@@ -1,6 +1,6 @@
 # Digital twin: what changed, and what it means for the rest of the app
 
-24 December 2026. For developers working on the other parts of the dashboard. How the twin works inside is in [README.md](README.md); the API is in [server/twin/README.md](../../../server/twin/README.md).
+27 December 2026. For developers working on the other parts of the dashboard. How the twin works inside is in [README.md](README.md); the API is in [server/twin/README.md](../../../server/twin/README.md).
 
 ## In short
 
@@ -22,6 +22,10 @@
 | Thermal view | Kiln shell only | The whole plant, as an infrared camera would see it, with the temperature on every tag. Each figure is marked live sensor, worked out or typical |
 | Machine stops | None | **Play a stop**: which machine, down for, tonnes and rupees lost, who waits and when, a drafted repair request, and closing only when the reading proves the repair |
 | Events | Advisory lines only | Marks for stops, requests, advisories, approvals and lab results under the time chart. Selecting one goes to that moment and machine |
+| Gate | Simple barrier and lanes | Canopy, booths, three weighbridges, holding yard, call board, people, and four cameras to look through. Each lorry waits, is called, has its plate read and its booking checked. A plate the camera is unsure of waits for a person |
+| AI | A list of models | **What costs money now**: losses by problem, with the sum, the next step and the person. Raised and not raised are kept apart |
+| Losses on the plant | None | The plant goes grey and the machines that lose money turn red |
+| One lot of cement | None | **Where this cement came from**: a lot followed back to its kiln days, what its strength was lost to, and which sister plant got the same clinker |
 | Labels | Card with a coloured edge | Plain nameplate in the dashboard's theme. Details appear on hover |
 
 ### Two things to know about stops
@@ -37,6 +41,8 @@ Any page can link straight to a machine, a part or a piece:
 /twin?plant=GDP&zone=kiln                                        a zone
 /twin?plant=GDP&zone=kiln&eq=kiln-K1                             a machine
 /twin?plant=GDP&zone=kiln&eq=kiln-K1&cmp=tyres                   a part, opened on the workbench
+/twin?plant=GDP&zone=gate                                        the gate and its cameras
+/twin?plant=MTP&lot=<batch id>                                   the way of one lot (ids in data.passport)
 /twin?plant=GDP&mode=why                                         root cause of the open advisory
 /twin?plant=GDP&mode=whatif                                      what-if playbooks
 ```

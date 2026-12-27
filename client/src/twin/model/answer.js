@@ -55,7 +55,7 @@ export function reply(data, q, sel) {
   }
   if (/do nothing|happens if|no action|ignore|if we wait/.test(t) && inc) {
     const i = Math.max(0, inc.chain.findIndex((c) => c.known === 'inferred')); const rest = inc.chain.slice(i);
-    return `If nobody acts on “${low(inc.title)}”: ${rest.map((c) => low(c.text)).join('; then ')}. About ₹${num(inc.impactLakh, 0)} lakh a month is at stake (estimate). Open What-if to see the numbers with and without the fix.`;
+    return `If nobody acts on “${low(inc.title)}”: ${rest.map((c) => low(c.text)).join('; then ')}. About ₹${num(inc.impactLakh, 0)} lakh ${inc.key === 'PM' ? 'is at stake, once' : 'a month is at stake'} (estimate). Open What-if to see the numbers with and without the fix.`;
   }
   if (!at.eq && /attention|first|priority|urgent|worst|wrong/.test(t)) {
     const a = data.incidents.slice(0, 3); return a.length ? `${list(a.map((x) => `${low(x.title)} (${x.severity})`))}. Start with the first. ${next(a[0])}` : `Nothing at ${data.plantName} needs action now.`;

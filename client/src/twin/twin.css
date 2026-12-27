@@ -156,6 +156,13 @@ button.dt-tool:hover { border-color:var(--app-accent-border); }
 .dt-seg button:hover:not(:disabled) { color:var(--app-text); }
 .dt-seg button.is-on { background:var(--app-accent-bg); color:var(--app-text); }
 .dt-seg button:disabled { opacity:.4; cursor:not-allowed; }
+.dt-seg-h { display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 9px; border-right:1px solid var(--app-border); font-size:11.5px; color:var(--app-text-secondary, var(--app-text-muted)); }
+.dt-labels[hidden], .dt-nav[hidden] { display:none; }
+/* Looking through a gate camera: a thin box on each lorry and on its number plate, with the text that was read. */
+.dt-eye { position:absolute; inset:0; z-index:1; overflow:hidden; pointer-events:none; color:var(--app-text); }
+.dt-eye > p { position:absolute; left:12px; bottom:44px; display:flex; align-items:baseline; gap:10px; margin:0; padding:3px 9px; border:1px solid var(--app-border); border-radius:var(--dt-r); background:var(--app-bg-elevated); font-size:12px; color:var(--app-text-muted); } .dt-eye > p small { font-size:10.5px; color:var(--app-text-faint); } .dt-eye > p b { font-family:var(--dt-mono); font-size:12px; font-weight:600; color:var(--app-text); }
+.dt-eye > div > i { position:absolute; left:0; top:0; box-sizing:border-box; border:1px solid var(--app-accent-strong); opacity:0; will-change:transform; } .dt-eye > div > i.is-plate { border:1.5px solid var(--app-text); }
+.dt-eye > div > i span { position:absolute; left:-1.5px; bottom:100%; margin-bottom:3px; padding:0 5px; background:var(--app-bg-elevated); font:600 12px/18px var(--dt-mono); letter-spacing:.04em; font-style:normal; white-space:nowrap; } .dt-eye > div > i span:empty { display:none; }
 .dt-menu { position:relative; }
 .dt-pop { position:absolute; right:0; top:34px; z-index:5; display:flex; flex-direction:column; gap:7px; min-width:160px; padding:10px 12px; border-radius:var(--dt-r); border:1px solid var(--app-border-strong); background:var(--app-bg-elevated); font-size:12px; }
 .dt-pop label { display:flex; align-items:center; gap:7px; cursor:pointer; }
@@ -311,3 +318,117 @@ line.dt-gl { stroke:var(--app-chart-grid); }
 .dt-evt-key { display:flex; flex-wrap:wrap; gap:4px 14px; margin:6px 6px 0; font-size:11px; color:var(--app-text-muted); } .dt-evt-key span { display:inline-flex; align-items:center; gap:5px; }
 @media (max-width: 640px) { .dt-stop-c b { font-size:14px; } .dt-stop-c div { padding:5px 7px; } .dt-hsteps { font-size:10px; } .dt-stop p { font-size:12px; } .dt-clock small { display:none; } }
 .dt-key.dt-heat.is-up { bottom:auto; top:52px; } .dt-kpis-note { margin:0; padding:4px 10px; font-size:11px; color:var(--app-text-muted); }
+
+/* ── Gate card: figures, cause, the lorry at the arm, the line, the day ── */
+.dt-gate-h { display:flex; align-items:baseline; gap:8px; }
+.dt-gate h3 small { color:var(--app-text-muted); }
+.dt-gate-h small { margin-left:auto; font-size:11px; color:var(--app-text-muted); }
+.dt-gate-h .dt-seg { margin-left:auto; }
+.dt-gate-h.is-tabs { align-items:center; }
+.dt-gate-figs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; margin:0; background:var(--app-border); border:1px solid var(--app-border); }
+.dt-gate-figs > div { padding:7px 10px 8px; background:var(--app-bg-elevated); }
+.dt-gate-figs dt { font-size:11px; color:var(--app-text-muted); }
+.dt-gate-figs dd { margin:1px 0 0; font-family:var(--dt-mono); font-size:17px; font-weight:600; font-variant-numeric:tabular-nums; }
+.dt-gate-figs dd small { margin-left:4px; font-size:11px; font-weight:400; color:var(--app-text-muted); }
+.dt-gate-figs .is-loss dd { color:var(--app-danger-soft); }
+
+/* Label and value, one line each: checks, cause and next step, the day. */
+.dt-gate-rows { display:grid; grid-template-columns:80px minmax(0,1fr); gap:6px 12px; margin:0; font-size:12.5px; line-height:1.4; }
+.dt-gate-rows dt { color:var(--app-text-muted); }
+.dt-gate-rows dd { margin:0; }
+.dt-gate-rows small { display:block; font-size:11px; color:var(--app-text-muted); font-weight:400; }
+.dt-gate-rows .is-loss, .dt-gate-rows .is-stop { color:var(--app-danger-soft); font-weight:600; }
+.dt-gate-rows .is-hold { color:var(--app-warning); font-weight:600; }
+.dt-gate-rows .dt-row { margin-top:8px; }
+
+/* Picture from the lane camera, with the plate it read. */
+.dt-gate-pic { position:relative; display:block; width:100%; aspect-ratio:16/9; padding:0; border:1px solid var(--app-border); border-radius:var(--dt-r); background:var(--app-surface-soft); overflow:hidden; cursor:pointer; }
+.dt-gate-pic canvas { display:block; width:100%; height:100%; object-fit:cover; animation:dt-in .16s ease; }
+.dt-gate-pic i { position:absolute; border:1px solid var(--app-on-accent); }
+.dt-gate-cap { margin:-2px 0 2px; font-size:11px; color:var(--app-text-muted); }
+.dt-gate-read { display:grid; grid-template-columns:128px minmax(0,1fr) auto; align-items:center; gap:12px; }
+.dt-gate-read canvas { width:128px; height:30px; object-fit:cover; border-radius:var(--dt-r); }
+.dt-gate-read b { display:block; font-family:var(--dt-mono); font-size:13.5px; font-weight:700; line-height:18px; white-space:nowrap; }
+.dt-gate-read small { display:block; font-size:11px; line-height:14px; color:var(--app-text-muted); }
+.dt-gate-read.is-clear { grid-template-columns:1fr; min-height:32px; }
+.dt-gate-read u { text-decoration:none; box-shadow:0 2px 0 var(--app-warning); }
+.dt-gate-read strong { display:block; font-size:13.5px; font-weight:700; line-height:18px; }
+.dt-gate-read .is-hold { color:var(--app-warning); }
+.dt-gate-read .is-stop { color:var(--app-danger-soft); }
+
+/* The line of waiting lorries, one row each. */
+.dt-gate-line { width:100%; border-collapse:collapse; font-size:12.5px; }
+.dt-gate-line th { padding:0 0 5px; border-bottom:1px solid var(--app-border); font-size:11px; font-weight:400; text-align:left; white-space:nowrap; color:var(--app-text-muted); }
+.dt-gate-line td { padding:0; height:29px; border-bottom:1px solid var(--app-border); white-space:nowrap; }
+.dt-gate-line tr:last-child td { border-bottom:0; }
+.dt-gate-line .no { width:28px; color:var(--app-text-muted); }
+.dt-gate-line td.no { font-family:var(--dt-mono); font-size:12px; }
+.dt-gate-line .at { color:var(--app-text-muted); }
+.dt-gate-line .num { width:58px; text-align:right; }
+.dt-gate-line td.num { font-family:var(--dt-mono); font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+.dt-gate-line tr { position:relative; }
+.dt-gate-line button { padding:0; border:0; background:none; color:inherit; font:inherit; font-weight:600; text-align:left; cursor:pointer; }
+.dt-gate-line button::after { content:''; position:absolute; inset:0; }
+.dt-gate-line tbody tr:hover, .dt-gate-line tr.is-on { background:var(--app-accent-bg); }
+.dt-gate-line .is-loss { color:var(--app-danger-soft); }
+.dt-gate-line .is-hold { color:var(--app-warning); }
+.dt-gate-line td.is-text { font-family:inherit; font-weight:400; color:var(--app-text-muted); }
+.dt-gate-foot { display:flex; flex-wrap:wrap; margin:-4px 0 0 -11px; }
+.dt-gate-note { margin:0; font-size:11px; line-height:1.45; color:var(--app-text-muted); }
+
+/* ── What costs money: the pains with the loss of each, then one pain opened ── */
+.dt-pain-h { display:flex; align-items:baseline; gap:8px; }
+.dt-pain-h small { margin-left:auto; font-size:11px; color:var(--app-text-muted); }
+.dt-pain-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--app-border); }
+.dt-pain-list button { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:1px 12px; padding:7px 0 8px; border:0; border-bottom:1px solid var(--app-border); background:none; color:var(--app-text); font:inherit; font-size:12.5px; line-height:1.4; text-align:left; cursor:pointer; }
+.dt-pain-list button:hover { background:var(--app-accent-bg); }
+.dt-pain-list b { font-weight:600; }
+.dt-pain-list small { grid-column:1 / -1; font-size:11px; color:var(--app-text-muted); }
+.dt-pain-loss { font-family:var(--dt-mono); font-size:12.5px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--app-danger-soft); }
+.dt-pain-back { align-self:flex-start; margin:-4px 0 -4px -11px; }
+.dt-pain-big { margin:0; }
+.dt-pain-big .dt-pain-loss { font-size:24px; line-height:30px; }
+.dt-pain-big span + span { margin-left:7px; font-size:12px; color:var(--app-text-muted); }
+.dt-pain-big small { display:block; margin-top:2px; font-size:11px; color:var(--app-text-muted); }
+.dt-pain-proof { width:100%; border-collapse:collapse; font-size:12.5px; }
+.dt-pain-proof th { padding:0 0 5px; border-bottom:1px solid var(--app-border); font-size:11px; font-weight:400; text-align:right; color:var(--app-text-muted); }
+.dt-pain-proof th:first-child { text-align:left; }
+.dt-pain-proof td { padding:6px 0 7px 12px; border-bottom:1px solid var(--app-border); vertical-align:top; text-align:right; white-space:nowrap; font-family:var(--dt-mono); font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+.dt-pain-proof td:first-child { padding-left:0; text-align:left; white-space:normal; font-family:inherit; font-size:12.5px; font-weight:400; }
+.dt-pain-proof td.lim { font-weight:400; color:var(--app-text-muted); }
+.dt-pain-proof small { display:block; font-family:inherit; font-size:11px; font-weight:400; color:var(--app-text-muted); }
+.dt-pain-proof tr:last-child td { border-bottom:0; }
+.dt-pain-proof .is-loss { color:var(--app-danger-soft); }
+.dt-pain-proof .is-near { color:var(--app-warning); }
+
+/* ── Tags on the plant: a lorry is its number plate; a loss is a red figure on the usual nameplate ── */
+.dt-lorry.dt-gate-tag { flex-direction:row; align-items:center; gap:7px; height:20px; padding:0 7px; border:1px solid var(--app-accent-border); border-radius:var(--dt-r); background:var(--app-bg-elevated); font-size:11px; line-height:18px; }
+.dt-gate-tag b { padding:0; border:0; background:none; font-size:10.5px; font-weight:600; letter-spacing:0; }
+.dt-gate-tag span { display:none; }
+.dt-gate-tag em { font-family:var(--dt-mono); font-style:normal; font-size:10.5px; font-weight:600; color:var(--app-danger-soft); }
+.dt-gate-tag em:empty { display:none; }
+.dt-gate-tag:hover, .dt-gate-tag.is-on { border-color:var(--app-accent); box-shadow:0 0 0 1px var(--app-accent); }
+.dt-gate-tag:hover b, .dt-gate-tag.is-on b { border:0; box-shadow:none; }
+.dt-label.dt-pain-tag b { background:none; font-family:var(--dt-mono); color:var(--app-danger-soft); }
+.dt-label.dt-pain-tag small { font-family:inherit; font-size:11px; font-weight:400; }
+.dt-hover .dt-gate-late { color:var(--app-danger-soft); }
+@media (prefers-reduced-motion: reduce) { .dt-gate-pic canvas { animation:none; } }
+@media (pointer: coarse) { .dt-gate-line td, .dt-gate-h .dt-seg button { height:44px; } }
+
+.dt-gate-pic.is-off { display:grid; place-items:center; margin:0; padding:12px; font-size:12.5px; color:var(--app-text-muted); cursor:default; }
+.dt-gate-rows form { align-items:center; } .dt-gate-rows form .app-input { width:150px; height:30px; font-family:var(--dt-mono); text-transform:uppercase; }
+.dt-gate-more { padding:0; border:0; background:none; font:inherit; color:var(--app-accent); cursor:pointer; } .dt-gate-more:hover { text-decoration:underline; }
+.dt-gate-held { display:block; margin-top:5px; } .dt-gate-held b { font-weight:600; } .dt-gate-held em { font-style:normal; font-family:var(--dt-mono); font-size:12px; color:var(--app-danger-soft); }
+/* ── What a model reads, and how far its sensor can be trusted ── */
+.dt-watch { padding:2px 4px 10px; } .dt-watch dd small { display:block; font-size:11px; color:var(--app-text-muted); } .dt-watch .dt-row { margin-top:8px; }
+.dt-watch dd button { display:block; padding:0; border:0; background:none; font:inherit; color:var(--app-accent); text-align:left; cursor:pointer; } .dt-watch dd button:hover { text-decoration:underline; }
+.dt-pain-figs button { display:block; padding:7px 10px 8px; border:0; background:var(--app-bg-elevated); color:var(--app-text); font:inherit; text-align:left; cursor:pointer; min-width:0; } .dt-pain-figs button:hover:not(:disabled) { background:var(--app-accent-bg); } .dt-pain-figs button:disabled { cursor:default; }
+.dt-pain-figs span, .dt-pain-figs small { display:block; font-size:11px; color:var(--app-text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .dt-pain-figs b { display:block; margin:1px 0; font-family:var(--dt-mono); font-size:17px; font-weight:600; font-variant-numeric:tabular-nums; } .dt-pain-figs .is-loss b { color:var(--app-danger-soft); }
+.dt-pain-say { margin:-4px 0 0; font-size:12.5px; line-height:1.45; color:var(--app-text-muted); } .dt-pain .panel-title:focus { outline:none; }
+.dt-pain-proof tr.is-rest td { color:var(--app-text-muted); } .dt-pain-in { padding:4px 0 12px; border-bottom:1px solid var(--app-border); } .dt-pain-other { padding-top:4px; }
+.dt-pain-works > small { display:block; margin:2px 0 3px; font-size:11px; color:var(--app-text-muted); } .dt-pain-works + .dt-pain-works { margin-top:8px; } .dt-pain-foot { padding:10px 14px 14px; }
+/* The loss view on the stage: its nameplates and its key. */
+.dt-label.is-loss { border-color:var(--app-danger); } .dt-label.is-loss b { color:var(--app-danger-soft); }
+.dt-key .dt-ramp.is-loss i { background:linear-gradient(90deg, color-mix(in srgb, var(--app-text-muted) 60%, transparent), var(--app-danger)); } .dt-ramp.is-loss .dt-ticks { position:relative; display:block; height:14px; } .dt-ramp.is-loss .dt-ticks em { position:absolute; transform:translateX(-50%); } .dt-ramp.is-loss .dt-ticks em:first-child { transform:none; } .dt-ramp.is-loss .dt-ticks em:last-child { transform:translateX(-100%); }
+.dt-pain-proof td:not(:first-child) small { display:inline; margin-left:4px; } .dt-pain-list .dt-gate-more { display:inline; width:auto; margin-top:4px; padding:0; border:0; color:var(--app-accent); }
+.dt-lot-pick { display:flex; align-items:center; gap:10px; margin:2px 0 8px; } .dt-lot-pick select { flex:1; min-width:0; } .dt-lot-v { font-family:var(--dt-mono); font-size:12px; font-variant-numeric:tabular-nums; } .dt-pain-list button:disabled { cursor:default; }

@@ -1,18 +1,16 @@
 // Lorries in the works: the list for the gate and the packing plant, and the
 // card of the one selected. It reads the simulation about once a second; the
 // 3D drawing runs on its own and never waits for React.
-import React, { useEffect, useReducer } from 'react';
+import React, { useEffect } from 'react';
 import { ArrowRight, Route, Sparkles, Truck, Video, X } from 'lucide-react';
 import { KV, StatusChip } from '../../components/ui';
 import { PACE, STEPS, doing, read } from '../model/trucks';
 import { num } from '../model/signals';
+import useBeat from './useBeat';
 
 const KIND = { Bag: 'Bags', Bulk: 'Bulk', Material: 'Raw material', Limestone: 'Limestone' };
 const ragOf = (t, free) => (t.min > free ? 'critical' : t.min > free * 0.75 || t.hold === 'wb3' ? 'warning' : 'normal');
 const kg = (v) => (v == null ? '—' : `${num(v, 2)} t`);
-
-/** Redraw the panel at a steady, slow beat. */
-function useBeat(ms) { const [, beat] = useReducer((n) => n + 1, 0); useEffect(() => { const id = setInterval(beat, ms); return () => clearInterval(id); }, [ms]); }
 
 function Card({ sim, t, free, x }) {
   const steps = STEPS[t.plan]; const by = {}; for (const e of t.log) by[e.key] = by[e.key] ? { ...e, t0: by[e.key].t0 } : e; const r = read(sim, t); const at = steps.findIndex(([k]) => k === t.state); const cement = t.plan === 'dispatch'; const weighed = t.gross != null; const over = weighed && cement ? Math.round((t.gross - t.tare - t.order) * 1000) : null;
@@ -26,7 +24,7 @@ function Card({ sim, t, free, x }) {
       {r && <div className="dt-ai-read"><h3><Sparkles size={12} /> What the yard data says</h3>
         <p><b>Out in about {Math.max(1, Math.round(r.left))} min</b>, {Math.round(r.total)} min in all{x.tat ? ` against a site average of ${x.tat}` : ''}.</p>{r.bay && <p><b>{t.leg < 4.5 ? 'Best bay' : 'Bay'}:</b> {r.bay.text}</p>}{r.why && <p><b>{r.cause ? `${r.cause}:` : 'Waiting:'}</b> {r.why}</p>}{r.act && <p className="dt-act"><ArrowRight size={12} /> {r.act}</p>}</div>}
       <ol className="dt-steps">{steps.map(([k, label], i) => { const e = by[k]; const now = i === at; return <li key={k} className={now ? 'is-now' : e ? 'is-done' : ''} aria-current={now ? 'step' : undefined}><span className="grow">{label}</span>{e && <em>{now ? `${Math.max(0, Math.round(t.min - e.t0))} min so far` : `${Math.max(0, Math.round((e.t1 ?? t.min) - e.t0))} min`}</em>}</li>; })}</ol>
-      <div className="dt-row"><button type="button" className={x.follow ? 'app-primary-btn btn-sm' : 'app-control-btn btn-sm'} aria-pressed={x.follow} onClick={() => x.setFollow(!x.follow)}><Video size={12} /> {x.follow ? 'Stop following' : 'Follow'}</button></div>
+      <div className="dt-row"><button type="button" className={x.follow ? 'app-primary-btn btn-sm' : 'app-control-btn btn-sm'} aria-pressed={x.follow} onClick={() => x.setFollow(!x.follow)}><Video size={12} /> {x.follow ? 'Stop following' : 'Follow'}</button>{cement && x.lot?.(t.grade) && <button type="button" className="app-control-btn btn-sm" onClick={() => x.openLot(x.lot(t.grade))}>Where did this cement come from?</button>}</div>
     </section>
   );
 }

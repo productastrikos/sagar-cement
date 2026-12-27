@@ -5,6 +5,7 @@ import React, { useCallback, useState } from 'react';
 import { ChevronDown, ChevronUp, Loader2, Send, Sparkles } from 'lucide-react';
 import { post } from '../../lib/api';
 import { explain, line as plain, reply } from '../model/answer';
+import { questionId, tipsFor, untilStop } from '../model/questions';
 
 const line = (s) => `${plain(s)}${s.rag !== 'normal' ? ` (${s.rag})` : ''}`;
 /** What is on screen, in one line, from live values only. */
@@ -16,7 +17,9 @@ export function contextOf(data, sel) {
 export function useAsk(data, sel, plant) {
   const [s, setS] = useState({ open: false, q: '', busy: false, log: [] });
   const ask = useCallback(async (q) => {
-    if (!q?.trim() || !data) return; const text = q.trim(); setS((x) => ({ ...x, open: true, busy: true, q: '', log: [...x.log, { me: text }].slice(-8) }));
+    if (!q?.trim() || !data) return; const text = q.trim(); const id = data.pain && questionId(text, sel); const own = id && (id === 'planned' ? untilStop(data.whatif, text) : data.pain.answers[id]);
+    if (own) { setS((x) => ({ ...x, open: true, q: '', log: [...x.log, { me: text }, { text: own, by: 'the twin, from the figures on this page' }].slice(-8) })); return; } // a money question must give the same sum as the page
+    setS((x) => ({ ...x, open: true, busy: true, q: '', log: [...x.log, { me: text }].slice(-8) }));
     let a; try { const r = await post('/sia/ask', { q: `${text} (About ${contextOf(data, sel)})`.slice(0, 590), path: `/twin?plant=${plant}`, history: [] }); a = r?.answer && !/^(rules|fallback)/i.test(r.engine || 'rules') ? { text: r.answer, by: r.engine } : null; } catch { a = null; }
     setS((x) => ({ ...x, busy: false, log: [...x.log, a || { text: reply(data, text, sel), by: 'the twin’s own rules, from live values' }].slice(-8) }));
   }, [data, sel, plant]);
@@ -25,7 +28,7 @@ export function useAsk(data, sel, plant) {
 
 export default function Ask({ a, data, sel }) {
   const e = data.equipment.find((x) => x.id === sel.eq); const c = e?.comps.find((x) => x.id === sel.cmp); const about = c?.name || e?.name || data.zones.find((z) => z.id === sel.zone)?.name || data.plantName;
-  const tips = e ? ['Why is this outside limits?', 'What happens if we do nothing?', 'What should the shift do first?'] : ['What needs attention first?', 'Which machine fails next?', 'Where are we losing money?'];
+  const tips = e ? ['Why is this outside limits?', 'What happens if we do nothing?', 'What should the shift do first?'] : data.pain ? tipsFor(data.pain) : data.pain ? tipsFor(data.pain) : ['What needs attention first?', 'Which machine fails next?', 'Where are we losing money?'];
   return (
     <section className={`dt-ask ${a.open ? 'is-open' : ''}`} aria-label="Ask S!a">
       <button type="button" className="dt-ask-h" aria-expanded={a.open} onClick={() => a.set({ open: !a.open })}><Sparkles size={13} /><b>Ask S!a</b><span className="grow">about {about.toLowerCase().startsWith('kiln') || !e ? about : about.toLowerCase()}</span>{a.open ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</button>

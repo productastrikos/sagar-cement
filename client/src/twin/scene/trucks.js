@@ -10,11 +10,12 @@ import { colorOf, cssOf, hsl } from './materials';
 import { AXLES, BODY, DECK, PLATES, WHEEL, bulker, lamps, rigid, tipBody, tipGate, tipper, tractor, wheel } from './lorry';
 import { Bags, bagMatrix, brick, gradeIndex } from './bags';
 import { Paving, roadMaterial } from './land';
-import { GATE, TIP, siteFor } from '../model/lanes';
+import { drape, solids } from './level';
+import { TIP, siteFor } from '../model/lanes';
 import { MODELS, Traffic } from '../model/trucks';
 import { rng } from '../model/signals';
 
-const V3 = THREE.Vector3; const M4 = THREE.Matrix4; const CAP = 40; const NEAR = 62; const HP = Math.PI / 2;
+const V3 = THREE.Vector3; const M4 = THREE.Matrix4; const CAP = 48; const NEAR = 62; const HP = Math.PI / 2;
 /** Cab and body paint, by the lorry's `coat`. The last one is the mine's own yellow. */
 const COATS = [[38, 0.1, 0.8], [212, 0.62, 0.33], [6, 0.66, 0.36], [24, 0.72, 0.42], [150, 0.4, 0.26], [44, 0.42, 0.7], [205, 0.12, 0.56], [40, 0.8, 0.48]];
 const TARPS = [[212, 0.5, 0.3], [24, 0.66, 0.42], [150, 0.34, 0.24], [40, 0.1, 0.2], [205, 0.4, 0.42]];
@@ -25,7 +26,7 @@ const code = (c) => [Math.sqrt(c.r), Math.sqrt(c.g), Math.sqrt(c.b)];
 /** What the packing hall and the gate need to know before they are built: which bays there are, and which way the gate faces. */
 export function prepare(eqs, yard) {
   const site = siteFor(eqs, yard?.bays?.length || 3); if (!site) return eqs;
-  return eqs.map((e) => (e.zone === 'gate' && site.real ? { ...e, at: { ...e.at, ry: Math.PI } } : e.zone === 'packing' ? { ...e, bays: site.packing.bays.map((x, i) => ({ x: x - e.at.x, id: yard?.bays?.[i]?.id || `BAY-${i + 1}`, bulk: yard?.bays?.[i] ? yard.bays[i].kind === 'Bulk' : i === site.packing.bays.length - 1, on: false, to: new V3() })) } : e));
+  return eqs.map((e) => (e.zone === 'gate' ? { ...e, real: site.real, at: { ...e.at, ry: site.real ? Math.PI : e.at.ry || 0 } } : e.zone === 'packing' ? { ...e, bays: site.packing.bays.map((x, i) => ({ x: x - e.at.x, id: yard?.bays?.[i]?.id || `BAY-${i + 1}`, bulk: yard?.bays?.[i] ? yard.bays[i].kind === 'Bulk' : i === site.packing.bays.length - 1, on: false, to: new V3() })) } : e));
 }
 
 /* ── Materials ──────────────────────────────────────────────────────────── */
@@ -94,9 +95,11 @@ export class Fleet {
     this.b = { rigid: B(rigid), tractor: B(tractor), bulker: B((K) => bulker(K)), tipper: B(tipper), body: B((K) => tipBody(K)), gate: B((K) => tipGate(K)), one: B((K) => wheel(K, false), CAP * 4), two: B((K) => wheel(K, true), CAP * 6), heap: B((K) => K.geo(heapOf('h'), 'white', { m: 'coat', s: 'gran', r: 0.95, d: 0.3 })), ram: B((K) => K.cyl(1, 1, 1, 0, 0, 0, 'polished', { seg: 20 }), CAP * 4), stone: B((K) => K.geo(new THREE.DodecahedronGeometry(1, 0), 'white', { m: 'coat', s: 'gran', r: 0.95, d: 0.2 }), 240) };
     { const T = tarpOf(); this.b.tarp = B((K) => { K.geo(T.g.clone(), 'white', { m: 'coat', s: 'plaster', r: 0.6, d: 0.9 }); for (let i = 0; i < 9; i++) { const x = 0.35 + i * 1.12; const y = (a, o = 0.012) => T.sec(a).map(([z, h]) => [-a, h + o, z * 1.012]); K.pipe(y(x), 0.013, 'bag', { bend: 0, seg: 5, k: 0.8 }); if (i < 8) { const a = T.sec(x); const b = T.sec(x + 1.12); const cross = (p, q) => p.map(([z, h], j) => { const f = j / (p.length - 1); return [-(x + 1.12 * f), h * (1 - f) + q[j][1] * f + 0.018, (z * (1 - f) + q[j][0] * f) * 1.014]; }); K.pipe(cross(a, b), 0.011, 'bag', { bend: 0, seg: 5, k: 0.7 }); } } K.lie(0.001, 0.001, 0, 0, 0, 'bag'); }); T.g.dispose(); }
     this.g = {}; for (const [k, kinds] of [['tail', ['rigid', 'semi', 'tipper']], ['left', ['rigid', 'trailer', 'semi', 'tipper']], ['right', ['rigid', 'trailer', 'semi', 'tipper']], ['head', ['rigid', 'trailer', 'tipper']]]) for (const q of kinds) this.g[`${k}|${q}`] = new Glow(g, A.glow, k, q);
-    this.plates = new Plates(g); this.loads = [0, 1, 2].map(() => { const b = new Bags(700, { hero: 14, close: 90, shadow: false }); g.add(b.group); b.group.matrixAutoUpdate = false; return { b, id: null, n: 0 }; }); this.shadow(); this.routes(); this.mark(); this.works(dark ? 0.5 : 1); this.frustum = new THREE.Frustum(); this.ball = new THREE.Sphere(new V3(), 11);
+    this.plates = new Plates(g); this.loads = [0, 1, 2].map(() => { const b = new Bags(700, { hero: 14, close: 90, shadow: false }); g.add(b.group); b.group.matrixAutoUpdate = false; return { b, id: null, n: 0 }; }); this.shadow(); this.mark(); this.works(dark ? 0.5 : 1); this.frustum = new THREE.Frustum(); this.ball = new THREE.Sphere(new V3(), 11);
   }
   feed(y) { if (this.on) this.sim.feed(y); }
+  /** Once the plant is drawn: every lane takes the height of the road, slab or deck under it, so wheels stand on the ground. */
+  settle(root, skip) { if (!this.on) return; drape(this.sim.lanes, solids(root, (o) => o === this.built || skip?.(o)), { keep: (L) => L.kind === 'haul' }); this.routes(); }
 
   /* ── What moves ──────────────────────────────────────────────────────── */
   /** `s`: {motion, truck, routes}. `gate`, `pack` are the machines whose arms, displays and booms follow the lorries. */
@@ -148,7 +151,7 @@ export class Fleet {
   }
   /** Lines along the lanes that run with the traffic: calm, slow, standing. */
   routes() {
-    const L = this.sim.lanes; const C = { v: [], s: [], w: [], l: [], i: [] }; this.lines = []; for (const [id, q] of Object.entries(L)) { if (q.kind === 'bay' && /A15|R15/.test(id)) continue; const b0 = C.v.length / 3; for (let i = 0; i <= q.n; i += 2) { const j = Math.min(q.n - 1, i); const dx = q.x[j + 1] - q.x[j]; const dz = q.z[j + 1] - q.z[j]; const l = Math.hypot(dx, dz) || 1; for (const e of [-1, 1]) { C.v.push(q.x[i] - (dz / l) * e * 0.55, q.y[i] + 0.14, q.z[i] + (dx / l) * e * 0.55); C.s.push(i * q.ds); C.w.push(e); C.l.push(0, 0); } } const n = C.v.length / 3 - b0; for (let i = 0; i < n - 2; i += 2) C.i.push(b0 + i, b0 + i + 1, b0 + i + 2, b0 + i + 1, b0 + i + 3, b0 + i + 2); this.lines.push({ id, b0, n: n / 2, len: q.len, step: q.ds * 2, heat: new Float32Array(n / 2) }); }
+    const L = this.sim.lanes; const C = { v: [], s: [], w: [], l: [], i: [] }; this.lines = []; for (const [id, q] of Object.entries(L)) { if (q.kind === 'hold' || (q.kind === 'bay' && /A15|R15/.test(id))) continue; const b0 = C.v.length / 3; for (let i = 0; i <= q.n; i += 2) { const j = Math.min(q.n - 1, i); const dx = q.x[j + 1] - q.x[j]; const dz = q.z[j + 1] - q.z[j]; const l = Math.hypot(dx, dz) || 1; for (const e of [-1, 1]) { C.v.push(q.x[i] - (dz / l) * e * 0.55, q.y[i] + 0.14, q.z[i] + (dx / l) * e * 0.55); C.s.push(i * q.ds); C.w.push(e); C.l.push(0, 0); } } const n = C.v.length / 3 - b0; for (let i = 0; i < n - 2; i += 2) C.i.push(b0 + i, b0 + i + 1, b0 + i + 2, b0 + i + 1, b0 + i + 3, b0 + i + 2); this.lines.push({ id, b0, n: n / 2, len: q.len, step: q.ds * 2, heat: new Float32Array(n / 2) }); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(C.v, 3)); g.setAttribute('s', new THREE.Float32BufferAttribute(C.s, 1)); g.setAttribute('w', new THREE.Float32BufferAttribute(C.w, 1)); this.heat = new THREE.Float32BufferAttribute(C.l, 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('l', this.heat); g.setIndex(C.i);
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, uniforms: { t: { value: 0 }, a: { value: 0 }, one: { value: 0 }, c0: { value: this.c.teal }, c1: { value: this.c.warning }, c2: { value: this.c.critical }, c3: { value: this.c.accent } }, vertexShader: 'attribute float s; attribute float w; attribute vec2 l; varying float vs; varying float vw; varying vec2 vl; void main(){ vs=s; vw=w; vl=l; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: 'uniform float t; uniform float a; uniform float one; uniform vec3 c0; uniform vec3 c1; uniform vec3 c2; uniform vec3 c3; varying float vs; varying float vw; varying vec2 vl; void main(){ float h=clamp(vl.x,0.0,1.0); vec3 c=h<0.5?mix(c0,c1,h*2.0):mix(c1,c2,h*2.0-1.0); float mine=vl.y; float f=fract((vs-t*3.2)/5.0+abs(vw)*0.16); float d=smoothstep(0.0,0.08,f)*(1.0-smoothstep(0.38,0.5,f)); float e=1.0-smoothstep(0.72,1.0,abs(vw)); float base=0.16+0.3*h; float k=max(a*(base+d*0.75),mine*one*(0.22+d)); if(k<0.01) discard; gl_FragColor=vec4(mix(c,c3,mine*one),k*e); }' });
     this.path = new THREE.Mesh(g, m); this.path.renderOrder = 3; this.path.userData.far = true; this.path.frustumCulled = false; this.path.visible = false; this.group.add(this.path); this.beat = 0;
@@ -167,7 +170,7 @@ export class Fleet {
 
   /* ── The gate and the bays follow the lorries ─────────────────────────── */
   atGate(h, dt) {
-    const S1 = h?.built.parts.wb; if (!h) return; const arms = h.built.parts.body.subs; const A = this.sim.arm; ['in', 'mid', 'out'].forEach((k, i) => { const s = arms[`arm${i}`]; if (s) s.rotation.z = 1.36 * (A[k] * A[k] * (3 - 2 * A[k])); }); this.clock = (this.clock || 0) - dt; if (!S1 || this.clock > 0) return; this.clock = 0.2; h.api.read?.(this.sim.scale, this.sim.wb);
+    const S1 = h?.built.parts.wb; if (!h) return; const arms = h.built.parts.body.subs; const A = this.sim.arm; ['in', 'mid', 'out'].forEach((k, i) => { const s = arms[`arm${i}`]; if (s) s.rotation.z = 1.36 * (A[k] * A[k] * (3 - 2 * A[k])); }); this.clock = (this.clock || 0) - dt; if (!S1 || this.clock > 0) return; this.clock = 0.2; h.api.read?.(this.sim.scale, this.sim.wb); h.api.state?.(this.sim);
   }
   atBays(h, dt) {
     const bays = h?.eq.bays; if (!bays) return; bays.forEach((b, i) => { const t = this.sim.bays[i]?.truck; b.on = !!t?.loading && t.leg === 7; b.here = !!t && (t.leg >= 6 && t.leg <= 9); b.tph = this.sim.bays[i]?.tph || 100; b.grade = t ? gradeIndex(t.grade) : 0; if (b.on && !b.bulk && this.spot(t, P)) b.to.copy(P).sub(h.root.position); b.count = t ? Math.floor(t.load / 0.05) : 0; }); this.last = dt;
@@ -176,9 +179,7 @@ export class Fleet {
   /* ── Ground works the lorries need ────────────────────────────────────── */
   works(k) {
     const { net, site } = this.sim; const K = new Kit(); K.part('works'); const g = this.group; const pv = new Paving(); const lane = (id, w = 5.4, a = 0, b = 1e9) => { const L = net.lanes[id]; if (!L) return; const P1 = []; const i0 = Math.max(0, Math.round(a / L.ds)); const i1 = Math.min(L.n, Math.round(b / L.ds)); for (let i = i0; i <= i1; i += 4) P1.push(new V3(L.x[i], 0, L.z[i])); P1.push(new V3(L.x[i1], 0, L.z[i1])); this.lift = (this.lift || 0.03) + 0.004; const y = this.lift; pv.strip(P1, w, (x, z) => (site.ground ? Math.max(y, site.ground(x, z) + 0.12 + y) : y), 'pave', k); };
-    const G = site.gate; if (net.real) { lane('T', 6.4, 14); lane('G3', 6.4); lane('X3', 6); lane('S', 6.4); lane('V1', 6); lane('Q', 6.4, 798, 826); lane('MR', 5.6, 142, 214); lane('MU', 5.6, 20, 76); } else { lane('E', 6.4, 6, net.lanes.E.len); lane('T', 6.2, 16); lane('G3', 6.2); lane('X3', 6); lane('M', 5.6, 26, 60); }
-    // Stop lines, lane arrows and the seal booth at the way out.
-    K.at(G.x, 0, G.z, G.ry, () => { for (const [x, z] of [[-9.6, GATE.stopIn - 0.6], [0, GATE.stopIn - 0.6], [9.6, GATE.stopOut + 0.6], [0, GATE.stopOut + 0.2]]) K.box(3, 0.012, 0.32, x, 0.235, z, 'line', { bev: 0 }); for (const [x, z, d] of [[-9.6, 12, -1], [0, 12, -1], [9.6, 11, 1], [-9.6, -5, -1], [9.6, -5, 1]]) K.at(x, 0.235, z, d > 0 ? 0 : Math.PI, () => { K.box(0.16, 0.01, 2, 0, 0, -0.6, 'line', { bev: 0 }); K.ext([[-0.55, 0.3], [0.55, 0.3], [0, 1.5]], 0.01, 0, 0.005, 0, 'y', 'line'); }); });
+    if (net.real) { lane('T', 6.4, 14); lane('G3', 6.4); lane('X3', 6); lane('S', 6.4); lane('V1', 6); lane('Q', 6.4, 798, 826); lane('MR', 5.6, 142, 214); lane('MU', 5.6, 20, 76); } else { lane('E', 6.4, 6, net.lanes.E.len); lane('T', 6.2, 16); lane('G3', 6.2); lane('X3', 6); lane('M', 5.6, 26, 60); } net.rows?.forEach((r) => lane(r.id, 5));
     if (site.crusher) this.tipping(K, site);
     // Receiving hopper for gypsum, slag and coal: grizzly over a pit, kerbs, feeder hood.
     if (net.hopper) { const e = net.lanes.MU; const n = e.n; const hx = e.x[n] - e.x[n - 4]; const hz = e.z[n] - e.z[n - 4]; const l = Math.hypot(hx, hz) || 1; const bx = e.x[n] - (hx / l) * 12.4; const bz = e.z[n] - (hz / l) * 12.4; K.at(bx, 0, bz, Math.atan2(-hz, hx), () => { K.box(6.4, 0.3, 7, -1.2, 0, 0, 'concrete').box(5, 0.1, 5.6, -1.2, 0.26, 0, 'black', { bev: 0 }); for (let i = 0; i < 12; i++) K.box(0.09, 0.14, 5.6, -3.5 + i * 0.42, 0.3, 0, 'cast'); for (const q of [-1, 1]) { K.box(6.8, 0.5, 0.3, -1.2, 0.05, q * 3.5, 'concrete'); for (let i = 0; i < 6; i++) K.box(0.56, 0.12, 0.32, -4 + i * 1.12, 0.52, q * 3.5, i % 2 ? 'black' : 'guard', { bev: 0 }); } K.box(0.4, 0.4, 5.2, 2.3, 0.05, 0, 'guard'); }); }
@@ -205,6 +206,8 @@ export class Fleet {
     if (!this.on || !this.group.visible) return null; let best = null; const r = new THREE.Ray(); for (const o of this.place.values()) { if (!o.seen) continue; const M = MODELS[o.t.model]; pose(m3, o.x, o.y, o.z, o.h, o.pitch); r.copy(ray.ray).applyMatrix4(m2.copy(m3).invert()); this.box.min.set(-(M.L - M.front), 0, -1.35); this.box.max.set(M.front, 3.4, 1.35); const hit = r.intersectBox(this.box, P); if (hit) { const d = hit.distanceTo(r.origin); if (!best || d < best.d) best = { id: o.t.id, d }; } } return best;
   }
   /** Point above a lorry for its label. */
+  /** The gate lane where this lorry's plate is being read just now: 0 cement in, 1 raw material in, 2 out. */
+  laneOf(t) { return t.plan === 'dispatch' ? (t.leg === 1 ? 0 : t.leg === 14 && t.via === 'WB-3' ? 2 : null) : t.plan === 'material' && t.leg === 1 ? 1 : null; }
   anchor(id, out) { const o = this.place.get(id); return o?.t ? out.set(o.cx, o.y + 3.9, o.cz) : null; }
   /** The lorries that deserve a label: the selected one, then the nearest in view. */
   named(max, reach, out = []) { out.length = 0; for (const o of this.place.values()) if (o.seen && (o.dist < reach || o.t === this.sel) && o.t.plan !== 'limestone') out.push(o); out.sort((a, b) => (b.t === this.sel) - (a.t === this.sel) || a.dist - b.dist); out.length = Math.min(max, out.length); return out; }

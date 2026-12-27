@@ -2,7 +2,8 @@
 // (server/twin/gudipadu.js) that takes the place of its general model.
 import { kiln, preheater, cooler } from './pyro';
 import { crusher, stockpile, vrm, ballmill, silo, packer } from './machines';
-import { substation, compressors, coolingtower, power, ccr, office, water, stack, gate, pumps } from './utilities';
+import { substation, compressors, coolingtower, power, ccr, office, water, stack, pumps } from './utilities';
+import { gate } from './gate';
 import { gdpTower, gdpStack, gdpRawmill, gdpBags, gdpBlend, gdpCooler, gdpDome, gdpMill, gdpSilo, gdpPacking, gdpPower, gdpHeat, gdpSolar, gdpCcr } from './gudipaduPlant';
 import * as gudipadu from './gudipadu';
 

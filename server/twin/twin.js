@@ -19,6 +19,12 @@ const RCA = require('./rca');
 const WHATIF = require('./whatif');
 const YARD = require('./yard');
 const EVENTS = require('./events');
+const CN = require('../sim/connectivity');
+const TRUST = require('../sim/trust');
+const YARDSIM = require('../sim/yard');
+const { passports } = require('./passport');
+const RECORD = require('./record');
+const { painView } = require('./painView');
 
 const OVERLAYS = [
   { key: 'health', label: 'Health' }, { key: 'process', label: 'Process' }, { key: 'quality', label: 'Quality' },
@@ -85,7 +91,7 @@ function forecast(now, zAdv) {
   return { rag: now === 'critical' ? 'warning' : 'normal', kpis: [{ id: 'ai.next', label: 'Next 2 h', value: now === 'normal' ? 'No escalation predicted' : 'Holding — no further escalation predicted', unit: '', rag: 'normal' }] };
 }
 
-function view(pid) {
+function core(pid) {
   const site = PLANT_SITE[pid];
   const adv = ADV.list().filter((a) => a.plant === pid && a.status === 'open');
   const sec = SEC.view(pid);
@@ -140,6 +146,29 @@ function view(pid) {
     ...detail(pid, zones, adv),
   };
 }
+
+/* ── What costs money here, and what the models see (painView.js). The sister
+   plants are read once a minute at most. A fault in these rules must never take
+   the twin down, so the page then simply shows no pain list. ───────────── */
+let fleet = { at: 0, list: [], gov: {} };
+function sisters() {
+  if (Date.now() - fleet.at > 60000) fleet = { at: Date.now(), list: Object.keys(byId).map(core), gov: Object.fromEntries(TRUST.models().filter((m) => m.source === 'twin').map((m) => [m.name, { version: m.version, trained: m.lastRetrain, drift: m.drift }])) };
+  return fleet;
+}
+const painMemo = {};
+function pain(pid, d) {
+  const key = d.incidents.map((i) => `${i.id}${i.actions.filter((a) => a.applied).length}`).join('|'); const hit = painMemo[pid];
+  if (hit && hit.key === key && Date.now() - hit.at < 15000) return hit.out;
+  let out = null;
+  try {
+    const f = sisters();
+    out = painView(d, f.list.map((x) => (x.plant === pid ? d : x)), { gov: f.gov, record: RECORD.of(pid), links: CN.conn.list.filter((c) => c.plant === pid), detentionLakh: YARDSIM.view(pid).detentionLakh });
+  } catch (err) { console.error('Pain view failed', err); }
+  painMemo[pid] = { key, at: Date.now(), out };
+  return out;
+}
+/** The twin response of one plant. pain is worked out only when somebody reads it: the assistant and the self-test do not. */
+function view(pid) { const d = core(pid); return { ...d, get pain() { return pain(pid, d); }, get passport() { try { return passports(pid); } catch (err) { console.error('Passport failed', err); return []; } } }; }
 
 /* ── Detail for the twin page: equipment tree, time machine, causal chains and
    the what-if starting point. Rebuilt at most every 4 s per plant, because the

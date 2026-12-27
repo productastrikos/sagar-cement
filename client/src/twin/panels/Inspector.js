@@ -11,6 +11,7 @@ import { band, kpiAt, num, trendOf } from '../model/signals';
 import { RUN, canStop } from '../model/stops';
 import { skins } from '../model/thermal';
 import { Causes, Piece, Pieces, Suspects } from './Parts';
+import Watch from './Watch';
 
 export const TYPE_TONE = { Predict: 'ai', Optimise: 'success', Detect: 'warning', Vision: 'info', GenAI: 'ai' };
 export const SRC = { tag: ['Measured', 'success'], soft: ['AI soft sensor', 'ai'], calc: ['Calculated', 'info'] };
@@ -53,13 +54,13 @@ function Plant({ x }) {
     <>
       {data.aiSummary && (
         <section className="dt-sec"><div className="astk-eyebrow">S!aP intelligence layer</div><h2 className="panel-title">AI across {data.plantName}</h2>
-          <div className="twin-ai-stats"><div><b>{data.aiSummary.models}</b><span>models live</span></div><div><b>{data.aiSummary.open}</b><span>open advisories</span></div><div><b>₹{num(data.aiSummary.impactLakhMonth, 0)}L</b><span>at stake / month</span></div></div>
+          <div className="twin-ai-stats"><div><b>{data.aiSummary.models}</b><span>models live</span></div><div><b>{data.aiSummary.open}</b><span>open advisories</span></div><div><b>₹{num(data.pain ? data.pain.top.raised : data.aiSummary.impactLakhMonth, 0)}L</b><span>raised / month</span></div></div>
           <div className="dt-chips">{Object.entries(data.aiSummary.types).map(([k, n]) => <StatusChip key={k} tone={TYPE_TONE[k] || 'ai'}>{n} {k}</StatusChip>)}</div>
           {x.run && <p className="dt-runs">{Object.keys(RUN).map((k) => [k, Object.values(x.run).filter((q) => q.s === k).length]).filter(([, q]) => q).map(([k, q]) => <span key={k}><i className={`run-${k}`} /> {q} {RUN[k][0].toLowerCase()}</span>)}</p>}
           <button type="button" className="app-control-btn btn-sm" onClick={startWalk}>Take the process tour <ArrowRight size={12} /></button>
         </section>
       )}
-      <Losses x={x} />
+      {!data.pain && <Losses x={x} />}
       {worstFirst.length > 0 && <section className="dt-sec"><h3>Needs attention first</h3><ul className="dt-list">{worstFirst.map((e) => { const c = e.comps.find((q) => q.rag === e.rag) || e.comps[0]; const s = c.signals.find((q) => q.rag === c.rag) || c.signals[0]; return <li key={e.id}><button type="button" onClick={() => go({ zone: e.zone, eq: e.id, cmp: c.id })}><Dot rag={e.rag} /><span className="grow"><b>{e.name}</b><small>{e.daysToFailure && e.daysToFailure < 21 ? `Predicted to fail in about ${e.daysToFailure} days` : `${s.label} ${val(s)} ${s.unit || ''}`}</small></span><ChevronRight size={13} /></button></li>; })}</ul></section>}
       <section className="dt-sec"><h3>Zones <small>{data.zones.length} zones, {data.equipment.length} machines</small></h3>
         <ul className="zone-list dt-tree">{data.zones.map((z) => { const eqs = data.equipment.filter((e) => e.zone === z.id); const on = open[z.id]; return (
@@ -80,7 +81,7 @@ function Zone({ x, z }) {
         {data.overlays.filter((o) => !['health', 'ai'].includes(o.key) && z.overlays[o.key]).map((o) => <div key={o.key} className="dt-kgroup"><h4>{o.label}</h4>{z.overlays[o.key].kpis.map((k) => { const v = past ? kpiAt(data, tm.tf, k.id, tm.i) : null; const m = data.kpiMeta[k.id]; const has = past && v != null && m; return <button key={k.id} type="button" className="domain-kpi" title="Open this KPI" onClick={() => openKpi({ id: k.id, label: k.label, value: k.value, unit: k.unit, filters: { plant } })}><span className="dk-label">{k.label}</span>{T.kpis[k.id] && <Mini pts={T.kpis[k.id].v.slice(0, T.now + 1).filter((q) => q != null)} rag={has ? band(m, v) : k.rag} w={64} h={20} />}<span className={`dk-value rag-text-${has ? band(m, v) : k.rag}`}>{has ? num(v, m.dp) : k.value}<small>{k.unit ? ` ${k.unit}` : ''}</small></span></button>; })}</div>)}
       </section>
       {eqs.length > 0 && <section className="dt-sec"><h3>Machines</h3><ul className="dt-list">{eqs.map((e) => <li key={e.id}><button type="button" onClick={() => go({ zone: z.id, eq: e.id })}><Dot rag={e.rag} /><span className="grow"><b>{e.name}</b><small><span className="dt-code">{e.code}</span> {e.comps.length} parts, {e.comps.reduce((a, c) => a + c.signals.length, 0)} signals{e.health != null ? ` · health ${num(e.health, 0)}` : ''}</small></span><ChevronRight size={13} /></button></li>)}</ul></section>}
-      {(z.ai?.length > 0 || z.assets?.length > 0) && <section className="dt-sec twin-ai"><div className="adv-why"><Sparkles size={12} /> AI at work here</div>{(z.ai || []).map((m) => <div key={m.name} className="twin-ai-row"><div className="row"><StatusChip tone={TYPE_TONE[m.type] || 'ai'}>{m.type}</StatusChip><b className="small">{m.name}</b></div><div className={`small rag-text-${m.rag}`}>{m.output}</div><div className="small faint">{m.what}</div></div>)}<AssetAI assets={z.assets} />
+      {(z.ai?.length > 0 || z.assets?.length > 0) && <section className="dt-sec twin-ai"><div className="adv-why"><Sparkles size={12} /> AI at work here</div>{data.pain ? <Watch data={data} go={go} setMode={setMode} rows={data.pain.watch.filter((m) => m.zone === z.id)} /> : (z.ai || []).map((m) => <div key={m.name} className="twin-ai-row"><div className="row"><StatusChip tone={TYPE_TONE[m.type] || 'ai'}>{m.type}</StatusChip><b className="small">{m.name}</b></div><div className={`small rag-text-${m.rag}`}>{m.output}</div><div className="small faint">{m.what}</div></div>)}<AssetAI assets={z.assets} />
         {z.overlays.ai && <div className="twin-ai-fc"><span className="adv-why">AI forecast, next 2 h</span><span className={`small rag-text-${z.overlays.ai.rag}`}>{z.overlays.ai.kpis[0].value}</span></div>}</section>}
       {z.advisories.length > 0 && <section className="dt-sec"><h3>Open advisories</h3><ul className="dt-list">{z.advisories.map((a) => <li key={a.id}><button type="button" onClick={() => setMode('why', a.id)}><StatusChip tone={SEV_TONE[a.severity]}>{a.severity}</StatusChip><span className="grow">{a.title}</span><ChevronRight size={13} /></button></li>)}</ul></section>}
       <button type="button" className="app-control-btn btn-sm" onClick={() => open(z.route)}>Open the {short(z.name).toLowerCase()} page <ArrowRight size={12} /></button>
