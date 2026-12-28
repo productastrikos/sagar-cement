@@ -12,27 +12,38 @@ const CN = require('../sim/connectivity');
 const PW = require('../sim/power');
 const ENGINE = require('../sim/engine');
 const DEMO = require('../sim/demo');
+const FLEET_SIM = require('../fleet/sim'); // Reset demo also resets the fleet simulation
+const FLOOR = require('../sim/floorAlerts'); // ... and clears the floor alerts
+const IMPACT = require('../sim/impact');
 const { requireRole } = require('../middleware/auth');
-const { audit, notifications, logAudit } = require('../sim/store');
+const { audit, notifications, logAudit, visibleTo, viewFor, markRead } = require('../sim/store');
 
 const router = express.Router();
 const plantOf = (q) => (q.plant && byId[q.plant] ? q.plant : undefined);
 const cards = (ids, f) => ids.map((id) => I.card(id, f)).filter(Boolean);
 
 /* ── Live sync (polled by the shell) ───────────────────────────────────── */
+/** "₹X lakh a month ... plus ₹Y lakh one-off": monthly and one-off open impact kept apart, exactly as the AI impact ledger keeps them. */
+function impactLine() {
+  const L = IMPACT.ledger();
+  const one = L.oneOff.openLakh;
+  return `₹${L.fleet.openLakh.toFixed(1)} lakh a month identified in open items${one > 0 ? `, plus ₹${one.toFixed(1)} lakh one-off` : ''} (estimates, before verification).`;
+}
+
 router.get('/live', (req, res) => {
+  const mine = notifications.filter((n) => visibleTo(n, req.user)).map((n) => viewFor(n, req.user)); // private notices only reach their addressee
   const list = ADV.list();
   const open = list.filter((a) => a.status === 'open');
   const byDomain = (d) => open.filter((a) => a.domain === d).length;
   res.json({
-    serverTime: new Date().toISOString(), sync: ENGINE.status(),
+    serverTime: new Date().toISOString(), sync: ENGINE.status(), epoch: DEMO.epoch(), // epoch: how many times the demo has been reset
     advisory: {
       updatedAt: new Date().toISOString(),
       counts: { open: open.length, critical: open.filter((a) => a.severity === 'critical').length, high: open.filter((a) => a.severity === 'high').length },
       summary: [
         `${open.length} open advisories across ${new Set(open.map((a) => a.plant)).size} plants — ${byDomain('quality')} quality, ${byDomain('process')} process, ${byDomain('energy')} energy, ${byDomain('data')} data.`,
         open[0] ? `Deal with first: ${open[0].short} at ${open[0].plantName} (${open[0].severity}, ${open[0].confidence}% confidence).` : 'Nothing needs attention right now.',
-        `₹${Math.round(open.reduce((s, a) => s + (a.impactLakh || 0), 0))} lakh a month identified in open items (estimates, before verification).`,
+        impactLine(), // the AI impact ledger's own figures, so the bell, the Executive summary and the AI impact page quote the same rupees
       ],
       top: open.slice(0, 5),
       open: open.map((a) => ({ id: a.id, key: a.key, title: a.title, short: a.short, plant: a.plant, plantName: a.plantName, severity: a.severity, domain: a.domain, engine: a.engine, route: a.route })),
@@ -42,14 +53,15 @@ router.get('/live', (req, res) => {
         ...PLANTS.filter((p) => SC.isActive('S7', p.id)).map((p) => ({ tone: 'danger', text: `Free-lime soft sensor paused at ${p.name} until data health recovers.`, route: '/connectivity' })),
       ].slice(0, 3),
     },
-    notifications: notifications.slice(0, 40),
-    unread: notifications.filter((n) => !n.read).length,
+    floor: FLOOR.liveFor(req.user), // floor alerts per advisory, and how many wait for this person
+    notifications: mine.slice(0, 40),
+    unread: mine.filter((n) => !n.read).length,
   });
 });
 
 router.post('/notifications/read', (req, res) => {
   const { id } = req.body || {};
-  notifications.forEach((n) => { if (!id || n.id === id) n.read = true; });
+  markRead(req.user, id);
   res.json({ ok: true });
 });
 
@@ -91,11 +103,13 @@ router.get('/advisories', (req, res) => {
 router.post('/advisories/:id/apply', (req, res) => {
   const out = ADV.apply(req.params.id, Number(req.body?.idx ?? 0), req.user);
   if (!out) return res.status(404).json({ error: 'Advisory or action not found' });
+  ENGINE.refreshAdvisoryKpis(); // the "Impact still open" and "Open advisories" cards move with the ledger, not a tick later
   res.json(out);
 });
 
 router.post('/advisories/:id/dismiss', (req, res) => {
   ADV.dismiss(req.params.id, req.user);
+  ENGINE.refreshAdvisoryKpis();
   res.json({ ok: true });
 });
 
@@ -112,7 +126,7 @@ const PAGES = [
   ['Multisite overview', '/'], ['Connectivity & data health', '/connectivity'], ['Lab integration', '/lab'], ['Material genealogy', '/genealogy'],
   ['Quality workbench', '/quality'], ['Predict & optimise', '/prediction'], ['Field & vision', '/field'], ['Energy scorecard', '/energy'],
   ['Power automation', '/power'], ['ToD & dispatch', '/dispatch'], ['Process efficiency', '/efficiency'], ['AI advisory', '/advisory'], ['Platform & architecture', '/platform'],
-  ['Plant command centre', '/command'], ['Digital twin', '/twin'], ['Facility & utilities', '/utilities'], ['Buildings & HVAC', '/utilities/hvac'],
+  ['Plant command centre', '/command'], ['Plant benchmark', '/benchmark'], ['Floor alerts (notify the floor)', '/command'], ['Sustainability', '/sustainability'], ['Emissions and fuel', '/sustainability'], ['Waste management', '/sustainability/waste'], ['Quality output and CO₂', '/sustainability/quality'], ['Process-control ideas', '/sustainability/ideas'], ['Digital twin', '/twin'], ['Facility & utilities', '/utilities'], ['Buildings & HVAC', '/utilities/hvac'],
   ['Compressed air', '/utilities/air'], ['Cooling water', '/utilities/cooling'], ['Power quality & DG', '/utilities/power'], ['Water & emissions', '/utilities/water'],
   ['Fire & life safety', '/utilities/fire'], ['Yard & logistics', '/yard'], ['Security & access', '/security'], ['My workspace', '/workspace'],
 ];
@@ -155,8 +169,7 @@ router.post('/scenarios/:key/stop', (req, res) => {
   res.json({ ok: true });
 });
 router.post('/director/reset', (req, res) => {
-  SC.active.splice(0, SC.active.length);
-  Object.values(CN.conn.gateways).forEach((g) => { g.downUntil = 0; });
+  DEMO.reset({ stories: false }); // the same reset as the twin's, minus restarting the two opening stories: every scenario cleared
   logAudit(req.user, 'Reset demo', 'All scenarios cleared');
   res.json({ ok: true });
 });

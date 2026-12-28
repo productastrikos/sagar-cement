@@ -162,7 +162,7 @@ function ruleAdvisories() {
         out.push({
           id: `ADV-GIVE-${p.id}-${grade}`, key: 'GIVE', source: 'rule', title: `${grade} ships +${round(g, 1)} MPa over target at ${p.name}`,
           short: `${grade} strength giveaway`, domain: 'quality', plant: p.id, plantName: p.name, severity: 'low', confidence: 79,
-          engine: 'S!aP 28-day strength forecaster v2.0 (gradient boosting)',
+          engine: 'S!aP 28-day strength forecaster v2.0 (gradient boosting in production; simulated here)',
           cause: 'Plants carry wide safety margins above BIS floors; a reliable 28-day forecast lets the margin come down safely.',
           evidence: [
             { kind: 'FACT', text: `Mean 28-day ${grade} strength over the last 30 results is ${round(BIS[grade].s28 + SAFETY_MPA + g, 1)} MPa against a ${BIS[grade].s28 + SAFETY_MPA} MPa release target (BIS ${BIS[grade].s28} + 3).` },

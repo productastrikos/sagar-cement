@@ -49,6 +49,9 @@ const lines = (pid) => PR.state[pid]?.lines || [];
 const supAt = (pid, hh) => { const p = byId[pid]; const st = PW.power[pid]; return PW.supplyAt(p, hh, PW.baseLoadMw(p), { pf: st.pf, solarPr: st.solarPr / 0.8 }); };
 const fcaoPts = (pid) => lines(pid).flatMap((L) => L.fs.est.slice(-20).map((p) => p.v));
 
+/** Forget every memoised live helper. The engine calls this before it records a tick, so a KPI is never built from a snapshot older than the tick it is recorded on. */
+function resetMemo() { for (const k of Object.keys(memo)) delete memo[k]; }
+
 const PLANT_IDS = PLANTS.map((p) => p.id);
 const INTEG = ['MTP', 'DCP', 'GDP', 'JRB'];
 
@@ -322,7 +325,7 @@ const KPIS = [
   })),
   { id: 'd.buffer', label: 'Edge buffer depth', unit: 'records', dp: 0, goodUp: false, kind: 'sum', grain: 'op', scope: 'all', dims: ['plant'],
     base: 3, sd: 1, hsd: 2, lo: 0, th: [50, 500], live: (pid) => health(pid).buffer, icon: 'HardDrive', tone: 'info', route: '/connectivity', cta: 'Open connectivity & data health', engine: 'S!aP data-health monitor',
-    def: 'Records waiting in the plant edge gateway’s disk-backed store-and-forward queue. Rises during WAN outages and drains on reconnect — nothing is lost.', source: 'Edge gateway agents',
+    def: 'Records waiting in the plant edge gateway’s disk-backed store-and-forward queue. Rises during WAN outages and drains on reconnect; in this simulation nothing is lost.', source: 'Edge gateway agents',
     recs: ['Check the {top} WAN link if the buffer keeps growing'] },
   { id: 'd.genealogy', label: 'Genealogy match', unit: '%', dp: 1, goodUp: true, kind: 'rate', grain: 'op', scope: 'all', dims: ['plant', 'stage'],
     base: 98.4, sd: 0.3, hsd: 0.2, lo: 0, hi: 100, th: [98, 95], live: (pid) => clamp(97.6 + (health(pid).completeness - 99) * 0.9 - (SC.isActive('S7', pid) ? 4 : 0), 80, 99.9),
@@ -340,10 +343,12 @@ const KPIS = [
     ['a.open', 'Open advisories', '', false, 'Sparkles', 'accent', (pid) => advs().filter((a) => a.plant === pid && a.status === 'open').length, { default: 1 }, null],
     ['a.critical', 'Critical & high', '', false, 'AlertTriangle', 'danger', (pid) => advs().filter((a) => a.plant === pid && a.status === 'open' && ['critical', 'high'].includes(a.severity)).length, { default: 0.4 }, [1, 3]],
     ['a.applied', 'Actions applied', '', true, 'CheckCircle2', 'success', (pid) => advs().filter((a) => a.plant === pid).reduce((s, a) => s + a.actions.filter((x) => x.applied).length, 0) + Math.round(hrand(`ap${pid}`) * 4), { default: 2 }, null],
-    ['a.impact', 'Impact found', '₹ lakh/mo', true, 'IndianRupee', 'accent', (pid) => advs().filter((a) => a.plant === pid && a.status === 'open').reduce((s, a) => s + (a.impactLakh || 0), 0), { default: 12 }, null],
+    ['a.impact', 'Impact still open', '₹ lakh/mo', true, 'IndianRupee', 'accent', (pid) => require('../sim/impact').openLakh(pid), { default: 12 }, null], // monthly only, from the AI impact ledger's own calculation (lazy require: the ledger reads this registry)
   ].map(([id, label, unit, goodUp, icon, tone, live, base, th]) => ({
     id, label, unit, dp: id === 'a.impact' ? 1 : 0, goodUp, kind: 'sum', grain: 'op', scope: 'all', dims: ['plant', 'domain'], base, sd: 0.3, hsd: 0.4, lo: 0, th, ai: true,
-    icon, tone, live, def: id === 'a.impact' ? 'Monthly ₹ impact of open advisories (estimates, before verification).' : 'AI advisories from the S!aP rules, soft sensors and forecasters, by plant.',
+    icon, tone, live, def: id === 'a.impact' ? 'Impact still open: the monthly ₹ impact of open advisories, the part not yet approved (estimates, before verification). One-off avoided-breakdown costs from predictive maintenance are kept apart: the card footer and the table below show them, as the AI impact page does.' : 'AI advisories from the S!aP rules, soft sensors and forecasters, by plant.',
+    // The one-off amount, shown beside the monthly figure exactly as the AI impact page does (never added into it).
+    foot: id === 'a.impact' ? (f, dflt) => { const once = require('../sim/impact').openLakh(f.plant, true); return once > 0 ? `₹${once.toFixed(1)} lakh one-off${f.plant ? ` · ${byId[f.plant]?.name}` : ''}` : dflt; } : undefined,
     source: 'S!aP advisory engine', route: '/advisory', cta: 'Open AI advisory', engine: 'S!aP advisory engine', recs: ['Work {top}’s top-ranked advisory first'], records: (f) => advisoryRecords(f),
   })),
   { id: 'a.confidence', label: 'Mean confidence', unit: '%', dp: 0, goodUp: true, kind: 'rate', grain: 'op', scope: 'all', dims: ['plant', 'domain'], base: 84, sd: 1, hsd: 1, lo: 0, hi: 100, th: [70, 55], ai: true,
@@ -374,12 +379,14 @@ function connectorRecords(f) {
 }
 function advisoryRecords(f) {
   const a = advs().filter((x) => (!f.plant || x.plant === f.plant) && x.status === 'open');
-  return { cols: [{ h: 'Advisory' }, { h: 'Plant' }, { h: 'Severity' }, { h: '₹ lakh/mo', num: true }], rows: a.map((x) => ({ cells: [x.short || x.title, x.plantName, x.severity, x.impactLakh || '—'], href: '/advisory' })), total: a.length };
+  return { cols: [{ h: 'Advisory' }, { h: 'Plant' }, { h: 'Severity' }, { h: '₹ lakh (est.)', num: true }], rows: a.map((x) => ({ cells: [x.short || x.title, x.plantName, x.severity, x.impactLakh ? `${x.impactLakh}${x.impactOnce ? ' one-off' : '/mo'}` : '—'], href: '/advisory' })), total: a.length };
 }
 
 // Smart-factory KPIs (facility, utilities, fire, yard, security, maintenance/EHS).
 KPIS.push(...require('./factoryKpis'));
+KPIS.push(...require('../fleet/kpis')); // fleet management (simulated)
+KPIS.push(...require('./sustainKpis')); // sustainability (estimated, simulated): CO₂ per tonne and alternative fuel share
 
 const byKpi = Object.fromEntries(KPIS.map((k) => [k.id, k]));
 
-module.exports = { KPIS, byKpi, DIMS, PLANT_IDS, INTEG };
+module.exports = { KPIS, byKpi, DIMS, PLANT_IDS, INTEG, resetMemo };

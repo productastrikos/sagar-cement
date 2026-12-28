@@ -12,7 +12,7 @@ const { hrand, DAY } = require('./util');
 
 // Engine labels of the rule advisories in sim/advisory.js (the merit-order engine adds the state tariff engine at run time).
 const RULE_ENGINES = [
-  'S!aP power-quality rules', 'S!aP merit-order optimiser', 'S!aP 28-day strength forecaster v2.0 (gradient boosting)', 'S!aP solar PR model',
+  'S!aP power-quality rules', 'S!aP merit-order optimiser', 'S!aP 28-day strength forecaster v2.0 (gradient boosting in production; simulated here)', 'S!aP solar PR model',
   'S!aP data-health monitor', 'S!aP validation engine', 'S!aP predictive-maintenance model (vibration + bearing temperature)',
 ];
 

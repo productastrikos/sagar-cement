@@ -74,7 +74,7 @@ export default function Quality() {
               actions={<DownloadIcon label="Download scatter data" onClick={() => studio.open({ title: 'Alite vs 28-day strength', filters: [{ k: 'Plant', v: PLANT_NAME[plant] }, { k: 'Join', v: aligned ? 'aligned' : 'naive' }], sections: [tableSection('pts', 'Points', ['Batch', { h: 'C₃S %', num: true }, { h: '28-day vs grade mean MPa', num: true }], (aligned ? sc.aligned : sc.naive).map((p) => [p.id, p.x, p.y]))] })} />}>
               <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))', marginBottom: 10 }}>
                 <div className="stat"><div className="stat-label">Aligned join</div><div className="stat-value tone-success">r = {sc.rAligned}</div><div className="stat-sub">genealogy + residence time</div></div>
-                <div className="stat"><div className="stat-label">Naive join</div><div className="stat-value tone-danger">r = {sc.rNaive}</div><div className="stat-sub">timestamp of the 28-day result</div></div>
+                <div className="stat"><div className="stat-label">Naive join</div><div className="stat-value tone-warning">r = {sc.rNaive}</div><div className="stat-sub">timestamp of the 28-day result</div></div>
                 <div className="stat"><div className="stat-label">Batches</div><div className="stat-value">{sc.n}</div><div className="stat-sub">{grade || 'all grades'} · 200 days</div></div>
               </div>
               <Scatterplot points={aligned ? sc.aligned : sc.naive} t={t} xLabel="Clinker alite C₃S (%)" color={aligned ? t['app-series-1'] : t['app-text-faint']} />

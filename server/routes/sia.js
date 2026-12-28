@@ -26,18 +26,23 @@ const PROVIDERS = {
 
 const PAGES = {
   '/': 'Multisite overview', '/advisory': 'AI advisory', '/impact': 'AI impact', '/command': 'Plant command centre (includes the asset health panel)', '/twin': 'Digital twin', '/connectivity': 'Connectivity & data health', '/lab': 'Lab integration', '/field': 'Field & vision',
-  '/genealogy': 'Material genealogy', '/quality': 'Quality workbench', '/prediction': 'Predict & optimise', '/energy': 'Energy scorecard',
+  '/benchmark': 'Plant benchmark (six plants side by side, what good looks like, what-if)', '/sustainability': 'Sustainability (emissions and fuel, waste management, quality output, process-control ideas)', '/genealogy': 'Material genealogy', '/quality': 'Quality workbench', '/prediction': 'Predict & optimise', '/energy': 'Energy scorecard',
   '/power': 'Power automation', '/dispatch': 'ToD & dispatch', '/efficiency': 'Process efficiency', '/platform': 'Platform & architecture',
   '/utilities': 'Facility & utilities (BMS: HVAC, compressed air, cooling water, emergency power, water & emissions, fire)', '/yard': 'Yard & logistics', '/security': 'Security & access', '/workspace': 'My workspace',
 };
 
-const KEY_KPIS = ['o.output', 'e.sec', 'e.shc', 'e.green', 'e.powerCost', 'pw.md', 'pw.pf', 'q.bis28', 'q.fcaoInSpec', 'q.giveaway', 'q.offSpec', 'd.completeness', 'a.open'];
+const KEY_KPIS = ['o.output', 'e.sec', 'e.shc', 'e.green', 'e.powerCost', 'pw.md', 'pw.pf', 'q.bis28', 'q.fcaoInSpec', 'q.giveaway', 'q.offSpec', 's.co2t', 'd.completeness', 'a.open'];
+
+const { SHOW_REQUIREMENTS } = require('../data/demoPath');
+const BM = require('../sim/benchmark');
+const FLOOR = require('../sim/floorAlerts');
+const SUS = require('./sustainability');
 
 function snapshot(path) {
   const v = (c) => (c ? `${c.value}${c.unit ? ` ${c.unit}` : ''}` : 'n/a');
   const lines = [];
   lines.push(`PRODUCT: S!aP ClinkerIQ by Astrikos — lab-to-plant quality and energy intelligence POC for Sagar Cements Ltd (Hyderabad, est. 1981). All plant data here is SIMULATED for the demo, calibrated to public figures; S!aP reads plant systems read-only and never writes to the DCS.`);
-  lines.push(`MEETING (6 Nov 2026) REQUIREMENTS: stabilise lab data receipt; connect XRF, XRD, particle size, cross-belt, bomb calorimeter, optical microscope and strength testers; connect field sensors and cameras; unify raw material, process and field data; correlate clinker parameters with cement quality; predict and optimise against BIS specs; energy management, power automation, renewables.`);
+  if (SHOW_REQUIREMENTS) lines.push(`MEETING (6 Nov 2026) REQUIREMENTS: stabilise lab data receipt; connect XRF, XRD, particle size, cross-belt, bomb calorimeter, optical microscope and strength testers; connect field sensors and cameras; unify raw material, process and field data; correlate clinker parameters with cement quality; predict and optimise against BIS specs; energy management, power automation, renewables.`);
   lines.push(`USER IS ON PAGE: ${PAGES[path] || path || 'unknown'}. PAGES: ${Object.entries(PAGES).map(([p, n]) => `${n} (${p})`).join('; ')}.`);
   lines.push(`FLEET: ${FLEET.cementMtpa} MTPA cement, ${FLEET.clinkerMtpa} MTPA clinker, 4 integrated plants + 2 grinding units. Targets: green power ${FLEET.greenTargetFy27}% FY27 / ${FLEET.greenTargetFy30}% FY30; SEC ${FLEET.secTargetFy27} kWh/t FY27 / ${FLEET.secTargetFy30} FY30; SHC ${FLEET.shcTargetFy30} kcal/kg FY30; TSR ${FLEET.tsrTargetFy27}% FY27.`);
   lines.push('PLANTS:');
@@ -62,6 +67,14 @@ function snapshot(path) {
   lines.push(`DATA HEALTH: gateways ${Object.values(CN.conn.gateways).map((g) => `${byId[g.plant].name} ${g.uplink} (buffer ${g.buffer}, lost ${g.lostTotal})`).join('; ')}. Connectors not online: ${off.map((c) => `${c.id} ${c.state}`).join(', ') || 'none'}. Dead-letter queue: ${CN.conn.quarantine.filter((q) => q.status === 'quarantined').length} held. Ingested today: ${CN.conn.counters.ingestedToday}.`);
   const tod = PLANTS.map((p) => { const d = PW.dispatchDay(p.id, 4); return `${p.name} ₹${d.savingsLakhDay} lakh/day (peak share ${d.peakShareBase}%)`; });
   lines.push(`TOD OPPORTUNITY (4 mill-hours moved out of peak): ${tod.join('; ')}.`);
+  // Plant benchmark and Sustainability: the same figures those pages show (simulated; every effect is an estimate).
+  const bm = BM.benchmark();
+  lines.push(`PLANT BENCHMARK (best and worst WITHIN a peer group; SEC, power-and-fuel cost and CO₂ compare integrated with integrated and grinding with grinding; simulated): ${bm.measures.map((m) => `${m.label}: ${Object.values(m.groups).filter((g) => g.marked).map((g) => `best ${byId[g.best].name} ${m.cells[g.best].display}, worst ${byId[g.worst].name} ${m.cells[g.worst].display}`).join(' / ') || 'no material gap'}${m.unit ? ` ${m.unit}` : ''}`).join('; ')}.`);
+  lines.push(`WHAT GOOD LOOKS LIKE (estimated, per month, from fixed rules; recommend only): ${bm.goodLooksLike.filter((e) => e.recommendations.length).slice(0, 4).map((e) => `${e.label}: ${e.worst.name} ${e.worst.value} vs ${e.best.name} ${e.best.value} — ${e.recommendations[0].practice.replace(/^Copy |^Move toward /, '')} (${e.recommendations[0].effect ? `${e.recommendations[0].effect.text}, ${e.recommendations[0].confidence}% confidence` : 'effect not estimated'})`).join('; ')}.`);
+  lines.push(`SUSTAINABILITY (estimates on simulated data; CO₂ is bottom-up from clinker factor, kiln heat, fuel mix and power mix with approximate planning factors, not the audited Scope 1+2 figure): ${PLANTS.map((p) => `${p.name} ${Math.round(I.currentValue(byKpi['s.co2t'], { plant: p.id }))} kg CO₂/t${p.type === 'integrated' ? `, alternative fuel ${I.card('s.afShare', { plant: p.id }).value}%` : ''}`).join('; ')}. NOT MODELLED in this demo: waste intake by type, plastic/RDF by stream, kiln dust, packaging waste, captive-plant fly ash.`);
+  lines.push(`TOP PROCESS-CONTROL IDEAS (estimates, nothing is applied): ${SUS.ideas().slice(0, 4).map((x) => `${x.title} (₹${x.effect.lakh} lakh a month, ${x.confidence}% confidence)`).join('; ')}.`);
+  const fa = FLOOR.alerts;
+  lines.push(`FLOOR ALERTS ("Notify the floor", SIMULATED: no PA, sign or device is connected; a second person must approve before anything is shown as sent, nobody approves their own): ${fa.length ? `${fa.length} raised — ${Object.entries(fa.reduce((m, a) => ({ ...m, [a.status]: (m[a.status] || 0) + 1 }), {})).map(([k, n]) => `${n} ${FLOOR.STATUS_LABEL[k].toLowerCase()}`).join(', ')}` : 'none raised yet'}. Channels: public address, variable message sign, smart device.`);
   lines.push(`TARIFFS: ${Object.entries(STATE_TARIFFS).map(([s, t]) => `${s} ${t.regulator} billed in ${t.unit}, demand ₹${t.demandPerKva}/kVA, ${t.mdRule}`).join('; ')}.`);
   lines.push(`BIS 28-DAY MINIMUMS: ${Object.entries(BIS).map(([g, s]) => `${g} ${s.s28} MPa (${s.standard})`).join('; ')}.`);
   const risky = LAB.lab.batches.filter((b) => b.day < 28).map(LAB.batchView).filter((b) => b.atRisk).slice(0, 6);

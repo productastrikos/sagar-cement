@@ -11,24 +11,72 @@ import { post } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { tableSection, textSection } from '../lib/doc';
 import { PageHeader, Panel, PageState, StatusChip, DownloadIcon, Modal, Callout } from '../components/ui';
+import { SHOW_REQUIREMENTS } from '../lib/demoPath';
 
+// Status of every block, decided from what the code does today:
+//   live       works in this app now and does not depend on plant data being simulated (sign-in roles, audit trail, human approval)
+//   simulated  works in this app, but is fed by simulated data (there is no connection to any real plant, DCS, lab or meter)
+//   planned    not built (no code behind it)
+const STATUS = { live: ['success', 'Live'], simulated: ['info', 'Simulated'], planned: ['neutral', 'Planned'] };
+const B = (name, status, does) => ({ name, status, does });
 const ARCH = [
-  { tag: 'Users', cls: '', items: ['CCR operators', 'Quality & lab', 'Energy & power automation', 'Plant heads', 'Group management', 'SAP S/4HANA (read)'] },
-  { tag: 'S!aP core', cls: '', items: ['Connect', 'Collect', 'Historize', 'Analyze', 'Visualize', 'Advise'] },
-  { tag: 'Industrial DMZ', cls: 'is-dmz', items: ['Read-only, outbound only', 'TLS · OPC UA 4840 / MQTT', 'IEC 62443 zones & conduits', 'RBAC + audit trail'] },
-  { tag: 'Plant edge gateway', cls: '', items: ['Store-and-forward (disk)', 'Validation & dead-letter queue', 'Local OPC DA → UA wrapper', 'Serial-to-Ethernet adapters', 'File watchers', 'NTP < 1 s skew'] },
-  { tag: 'Plant OT (unchanged)', cls: 'is-ot', items: ['Lab instruments (7 classes)', 'DCS / PLC', 'QCX / RoboLab · BlendExpert', 'Gas analysers & weighfeeders', 'IEC 61850 meters & relays', 'Shell scanner & cameras'] },
+  { tag: 'Users', cls: '', items: [
+    B('CCR operators', 'simulated', 'Watch plant status, alarms and advisories for their section. The demo has no operator login; the CCR process engineer role stands in.'),
+    B('Quality & lab', 'simulated', 'Lab results, material genealogy and strength forecasts, seen through the Quality manager login.'),
+    B('Energy & power automation', 'simulated', 'Power, tariff and dispatch views, seen through the Energy login.'),
+    B('Plant heads', 'simulated', 'One plant’s command centre, fixed to that plant (the Plant manager login).'),
+    B('Group management', 'simulated', 'Executive summary and AI impact, view only (the Group head login).'),
+    B('SAP S/4HANA (read)', 'planned', 'Would supply orders, materials and invoices, read-only. No SAP connection exists in this app.'),
+  ] },
+  { tag: 'S!aP core', cls: '', items: [
+    B('Connect', 'simulated', 'Gateways read instruments, DCS and meters, read-only. Here the readings come from a simulation and no connection is opened.'),
+    B('Collect', 'simulated', 'Checks records, normalises units and holds failures in a dead-letter queue. The rules run on simulated records.'),
+    B('Historize', 'simulated', 'Keeps time series and lab facts with material genealogy. Here they are held in memory by the simulation; there is no historian database yet.'),
+    B('Analyze', 'simulated', 'Residence-time alignment, soft sensors, strength forecasts and demand prediction, running on simulated data.'),
+    B('Visualize', 'simulated', 'KPI cards, trends, forecasts, maps and branded exports, drawn from simulated data.'),
+    B('Advise', 'simulated', 'Advisories with evidence that wait for a person. Closed-loop write-back to the DCS is Planned: nothing writes back today.'),
+  ] },
+  { tag: 'Industrial DMZ', cls: 'is-dmz', items: [
+    B('Read-only, outbound only', 'planned', 'The rule that the plant link carries data out and never in. Nothing is connected in this demo, so this is design intent.'),
+    B('TLS · OPC UA 4840 / MQTT', 'planned', 'Encrypted transport from the plant. Not built: the app reads its own simulation, not OPC UA or MQTT.'),
+    B('IEC 62443 zones & conduits', 'planned', 'A network segmentation standard for the plant link. A design reference; not implemented or assessed in this app.'),
+    B('RBAC + audit trail', 'live', 'Role-based access enforced on the server, and a log of who did what. Works today.'),
+  ] },
+  { tag: 'Plant edge gateway', cls: '', items: [
+    B('Store-and-forward (disk)', 'simulated', 'Holds records while the WAN is down and replays them. The demo models the buffer filling and draining; no agent or disk exists.'),
+    B('Validation & dead-letter queue', 'simulated', 'Sends bad records to a queue for a person to release or discard. Works on simulated records.'),
+    B('Local OPC DA → UA wrapper', 'planned', 'Would let older OPC DA servers speak OPC UA. Not built; the DCOM failure is only a simulated scenario.'),
+    B('Serial-to-Ethernet adapters', 'planned', 'Would bring serial lab instruments onto the network. Not built.'),
+    B('File watchers', 'planned', 'Would pick up files dropped by lab software. Not built; samples are generated.'),
+    B('NTP < 1 s skew', 'planned', 'Would keep clocks aligned so lab and process data line up. Shown as a figure only; no time service runs.'),
+  ] },
+  { tag: 'Plant OT (unchanged)', cls: 'is-ot', items: [
+    B('Lab instruments (7 classes)', 'simulated', 'XRF, XRD, particle size, cross-belt, calorimeter, microscope and strength testers, represented by simulated results.'),
+    B('DCS / PLC', 'simulated', 'The plant’s control system, represented by simulated tags. Nothing is read from it or written to it.'),
+    B('QCX / RoboLab · BlendExpert', 'simulated', 'Existing lab and blending systems that stay as they are, represented by simulated data.'),
+    B('Gas analysers & weighfeeders', 'simulated', 'Process analysers and feeders, represented by simulated values.'),
+    B('IEC 61850 meters & relays', 'simulated', 'Power meters and protection, represented by simulated power data. Nothing is switched.'),
+    B('Shell scanner & cameras', 'simulated', 'Kiln shell scanner and plant cameras, represented by simulated readings. No video is streamed.'),
+  ] },
 ];
+const CORE_STATUS = Object.fromEntries(ARCH[1].items.map((b) => [b.name, b.status]));
+const StatusLegend = () => (
+  <div className="arch-legend" role="group" aria-label="What the chips mean">
+    {[['live', 'works in this app today'], ['simulated', 'works, fed by simulated data'], ['planned', 'not built yet']].map(([k, text]) => (
+      <span key={k} className="arch-legend-item"><StatusChip tone={STATUS[k][0]}>{STATUS[k][1]}</StatusChip><span className="faint small">{text}</span></span>
+    ))}
+  </div>
+);
 
 const DRIFT_TONE = { Stable: 'success', Watch: 'warning', Drifting: 'danger' };
 // Positioning only: design intent versus the usual shape of a horizontal platform. No product is named; no pricing or measured claims.
 const POSITIONING = [
   { what: 'Cement-specific ready-made models', siap: 'Ships with models adapted to cement — free-lime soft sensor, 28-day strength forecaster, XRF drift detector, maximum-demand predictor (see Trust & governance above).', general: 'Horizontal by design: provides the tooling to build models; the cement logic is built per project.' },
-  { what: 'Time to first value', siap: 'A plant template pre-configures connectors, KPIs and screens; the onboarding plan is a four-week outline that starts with an instrument protocol audit.', general: 'Depends on how much is built for each use case before the first result.' },
+  { what: 'Time to first value', siap: 'A plant template pre-configures connectors, KPIs and screens; onboarding starts with an instrument protocol audit on site.', general: 'Depends on how much is built for each use case before the first result.' },
   { what: 'Sits above DCS / QCX / LIMS', siap: 'Read-only above the existing DCS, QCX / RoboLab and SAP; nothing is replaced.', general: 'Generally integrates with plant systems through connectors; the cement-specific mapping is configured per project.' },
   { what: 'Operator-facing copilot', siap: 'S!a answers in plain language or by voice from live plant data and walks through the screens.', general: 'Varies by platform; usually configured per deployment.' },
   { what: 'Recommend, then approve', siap: 'Every advisory shows its evidence and engine and waits for a person; nothing writes back to the DCS.', general: 'A design choice made per deployment rather than a given.' },
-  { what: 'Data stays in the customer’s environment', siap: 'On-premise edge per plant, hybrid, or fully on-premise (deployment options above).', general: 'Depends on the deployment model chosen.' },
+  { what: 'Where the data lives', siap: 'Deployment options are on-premise edge per plant, hybrid, or fully on-premise (above); the choice and its data-residency details are to be confirmed in the deployment design.', general: 'Depends on the deployment model chosen.' },
 ];
 
 export default function Platform() {
@@ -46,10 +94,11 @@ export default function Platform() {
     catch (e) { toast('danger', 'Could not clone template', e.message); }
   };
   const download = () => studio.open({
-    title: 'Platform & architecture', subtitle: 'How S!aP ClinkerIQ meets the requirements from the 6 November meeting',
+    title: 'Platform & architecture', subtitle: SHOW_REQUIREMENTS ? 'How S!aP ClinkerIQ meets the requirements from the 6 November meeting' : 'How S!aP ClinkerIQ is built and what works today',
     sections: [
-      tableSection('coverage', 'Requirement coverage', ['Meeting point', 'Where in the POC', 'How'], data.coverage.map((c) => [c.point, c.screens.join(', '), c.how])),
+      ...(SHOW_REQUIREMENTS ? [tableSection('coverage', 'Requirement coverage', ['Meeting point', 'Where in the POC', 'How'], data.coverage.map((c) => [c.point, c.screens.join(', '), c.how]))] : []),
       tableSection('layers', 'S!aP layers', ['Layer', 'What it does'], data.layers.map((l) => [l.name, l.text])),
+      tableSection('arch', 'Architecture blocks and what works today', ['Layer', 'Block', 'Status', 'What it does'], ARCH.flatMap((r) => r.items.map((b) => [r.tag, b.name, STATUS[b.status][1], b.does]))),
       tableSection('models', 'Models in this POC', ['Model', 'Kind', 'Use'], data.models.map((m) => [m.name, m.kind, m.use])),
       tableSection('families', 'Connector protocol families in this POC', ['Family', { h: 'Connectors', num: true }], data.families.map((f) => [f.family, f.count])),
       textSection('guardrails', 'Guardrails', data.guardrails.join('\n')),
@@ -65,11 +114,11 @@ export default function Platform() {
 
   return (
     <div className="page">
-      <PageHeader title="Platform & architecture" subtitle="How S!aP sits above the existing DCS, QCX/RoboLab and SAP — and how each meeting requirement is met"
+      <PageHeader title="Platform & architecture" subtitle={SHOW_REQUIREMENTS ? 'How S!aP sits above the existing DCS, QCX/RoboLab and SAP — and how each meeting requirement is met' : 'How S!aP sits above the existing DCS, QCX/RoboLab and SAP — and what works in this demo today'}
         actions={data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>} />
       <PageState data={data} error={error} reload={reload}>
         {data && <>
-          <Panel flush title="Requirement coverage" eyebrow="From the 6 November 2026 discovery meeting"
+          {SHOW_REQUIREMENTS && <Panel flush title="Requirement coverage" eyebrow="From the 6 November 2026 discovery meeting"
             actions={<DownloadIcon label="Download requirement coverage" onClick={() => studio.open({ title: 'Requirement coverage', sections: [tableSection('coverage', 'Coverage', ['Meeting point', 'Screens', 'How'], data.coverage.map((c) => [c.point, c.screens.join(', '), c.how]))] })} />}>
             <div className="table-wrap">
               <table className="app-table">
@@ -82,19 +131,25 @@ export default function Platform() {
                 ))}</tbody>
               </table>
             </div>
-          </Panel>
+          </Panel>}
           <Panel title="S!aP — six layers" eyebrow="Connect → Collect → Historize → Analyze → Visualize → Advise">
             <div className="pipe">
-              {data.layers.map((l, i) => <div key={l.key} className="pipe-step"><div className="n">{i + 1} · {l.name}</div><div className="d">{l.text}</div></div>)}
+              {data.layers.map((l, i) => <div key={l.key} className="pipe-step"><div className="n">{i + 1} · {l.name}</div><div className="d">{l.text}</div><div style={{ marginTop: 6 }}><StatusChip tone={STATUS[CORE_STATUS[l.name]][0]}>{STATUS[CORE_STATUS[l.name]][1]}</StatusChip></div></div>)}
             </div>
           </Panel>
           <div className="split-wide">
-            <Panel title="Architecture" eyebrow="Purdue / IEC 62443 segmented · read-only at the OT boundary">
+            <Panel title="Architecture" eyebrow="Designed in line with Purdue / IEC 62443 segmentation (certification status to be confirmed) · read-only at the OT boundary">
+              <StatusLegend />
               <div className="arch">
                 {ARCH.map((r) => (
                   <div key={r.tag} className={`arch-row ${r.cls}`}>
                     <div className="arch-tag">{r.tag}</div>
-                    <div className="arch-items">{r.items.map((it) => <span key={it} className="arch-chip">{it}</span>)}</div>
+                    <div className="arch-items">{r.items.map((it) => (
+                      <div key={it.name} className="arch-block">
+                        <div className="arch-block-head"><b>{it.name}</b><StatusChip tone={STATUS[it.status][0]}>{STATUS[it.status][1]}</StatusChip></div>
+                        <div className="arch-block-does">{it.does}</div>
+                      </div>
+                    ))}</div>
                   </div>
                 ))}
               </div>
@@ -105,7 +160,8 @@ export default function Platform() {
               </Panel>
               <Panel title="Deployment" eyebrow="Same product, three footprints">
                 <div className="row wrap">{data.deployment.map((d) => <StatusChip key={d} tone="accent">{d}</StatusChip>)}</div>
-                <p className="faint small mt-8">ISO/IEC 27001 and ISO/IEC 21823-1 (IoT interoperability) certified.</p>
+                <p className="faint small mt-8">These are design options. This demo runs as one hosted app on simulated data.</p>
+                <p className="faint small mt-8">Designed in line with ISO/IEC 27001 and ISO/IEC 21823-1 (certification status to be confirmed).</p>
               </Panel>
             </div>
           </div>
@@ -118,7 +174,7 @@ export default function Platform() {
                 </table>
               </div>
             </Panel>
-            <Panel flush title="Models in this POC" eyebrow="Adapted to cement · the S!aP library has 25 pre-built models">
+            <Panel flush title="Models in this POC" eyebrow="Production designs; this demo runs simulated or rule-based versions · the S!aP library has 25 pre-built models">
               <div className="table-wrap">
                 <table className="app-table compact">
                   <thead><tr><th>Model</th><th>Use</th></tr></thead>
@@ -180,7 +236,7 @@ export default function Platform() {
               <button type="button" className="app-primary-btn btn-md" style={{ alignSelf: 'flex-end' }} onClick={doClone} disabled={!name.trim()}><Copy size={14} /> Clone template</button>
             </div>
             <p className="faint small mt-8">{data.templates.find((x) => x.key === template)?.text}</p>
-            <Callout tone="info" title="Honest scope" style={{ marginTop: 8, marginBottom: 0 }}>A template pre-configures connectors, KPIs and screens. Each real site still starts with a week-1 instrument protocol audit on site.</Callout>
+            <Callout tone="info" title="Honest scope" style={{ marginTop: 8, marginBottom: 0 }}>A template pre-configures connectors, KPIs and screens. Each real site still starts with an instrument protocol audit on site.</Callout>
           </Panel>
         </>}
       </PageState>
@@ -189,8 +245,8 @@ export default function Platform() {
           footer={<><button type="button" className="app-control-btn btn-md" onClick={() => setClone(null)}>Close</button>
             <button type="button" className="app-primary-btn btn-md" onClick={() => { setClone(null); navigate('/connectivity'); }}>Open connectivity <ArrowRight size={13} /></button></>}>
           <p className="muted">{clone.connectors.length} connectors, {clone.kpis.length} KPIs and {clone.screens} screens pre-configured from the {clone.template === 'grinding' ? 'grinding unit' : 'integrated plant'} template.</p>
-          <div className="sub-h">Onboarding plan</div>
-          <div className="wo-steps">{clone.steps.map((s, i) => <span key={s} className={i === 0 ? 'now' : ''}>{s}</span>)}</div>
+          {SHOW_REQUIREMENTS && <><div className="sub-h">Onboarding plan</div>
+          <div className="wo-steps">{clone.steps.map((s, i) => <span key={s} className={i === 0 ? 'now' : ''}>{s}</span>)}</div></>}
           <div className="sub-h">Connectors</div>
           <div className="table-wrap" style={{ maxHeight: 260 }}>
             <table className="app-table compact"><thead><tr><th>ID</th><th>Connector</th><th>Protocol</th><th>Path</th></tr></thead>

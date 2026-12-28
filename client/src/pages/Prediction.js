@@ -13,7 +13,7 @@ import { kpisSection, tableSection, seriesSection, plantFilter } from '../lib/do
 import { KpiRow } from '../components/Kpi';
 import { PageAdvisoryStrip, AdvRow } from '../components/Advisory';
 import { SeriesChart, Legend, fmtNum, xAxisLabel, yAxisLabel, xAxisHeight, yAxisWidth } from '../components/charts';
-import { PageHeader, Panel, PageState, FilterBar, PlantSelect, SelectField, StatusChip, DownloadIcon, Callout, SEV_TONE, usePlantParam } from '../components/ui';
+import { PageHeader, Panel, PageState, FilterBar, PlantSelect, SelectField, StatusChip, DownloadIcon, Callout, Loss, LossChip, SEV_TONE, usePlantParam } from '../components/ui';
 
 const GRADES = ['OPC 53', 'OPC 43', 'PPC', 'PSC', 'CC'];
 
@@ -80,7 +80,7 @@ function WhatIf({ defaultPlant }) {
             <div className="stat"><div className="stat-label">3-day</div><div className="stat-value">{r.predicted.s3}</div><div className="stat-sub">BIS ≥ {r.bisMin.s3} · now {r.current.s3}</div></div>
             <div className="stat"><div className="stat-label">7-day</div><div className="stat-value">{r.predicted.s7}</div><div className="stat-sub">BIS ≥ {r.bisMin.s7} · now {r.current.s7}</div></div>
             <div className="stat"><div className="stat-label">28-day forecast</div><div className="stat-value tone-accent">{r.predicted.s28}</div><div className="stat-sub">95%: {r.predicted.lo28}–{r.predicted.hi28} · target {r.target28}</div></div>
-            <div className="stat"><div className="stat-label">Impact</div><div className={`stat-value ${r.lakhPerMonth >= 0 ? 'tone-success' : 'tone-danger'}`}>₹{r.lakhPerMonth}L</div><div className="stat-sub">per month · {r.clinkerSavedT.toLocaleString('en-IN')} t clinker</div></div>
+            <div className="stat"><div className="stat-label">Impact</div><div className={`stat-value ${r.lakhPerMonth >= 0 ? 'tone-success' : ''}`}>{r.lakhPerMonth >= 0 ? `₹${r.lakhPerMonth}L` : <Loss title="This what-if costs money each month">₹{r.lakhPerMonth}L</Loss>}</div><div className="stat-sub">per month · {r.clinkerSavedT.toLocaleString('en-IN')} t clinker</div></div>
           </div>
           <div className="row wrap mt-8">
             <StatusChip tone={r.pass ? (r.meetsTarget ? 'success' : 'warning') : 'danger'}>{r.pass ? (r.meetsTarget ? 'Meets release target' : 'Passes BIS, under target') : 'Fails BIS'}</StatusChip>
@@ -139,7 +139,7 @@ export default function Prediction() {
                 <div key={L.id}>
                   <div className="row between"><b style={{ fontSize: 12.5 }}>{L.name}</b>
                     {L.paused ? <StatusChip tone="warning">Paused — inputs failed data health</StatusChip>
-                      : <StatusChip tone={L.forecast[L.forecast.length - 1].v > 1.5 ? 'danger' : 'success'}>45 min: {L.forecast[L.forecast.length - 1].v}%</StatusChip>}</div>
+                      : (L.forecast[L.forecast.length - 1].v > 1.5 ? <LossChip title="Free lime forecast above 1.5%: under-burnt clinker, a quality loss">45 min: {L.forecast[L.forecast.length - 1].v}%</LossChip> : <StatusChip tone="success">45 min: {L.forecast[L.forecast.length - 1].v}%</StatusChip>)}</div>
                   <SensorChart L={L} t={t} />
                 </div>
               ))}
@@ -154,8 +154,8 @@ export default function Prediction() {
                   <tbody>{data.open.map((b) => (
                     <tr key={b.id} className={b.atRisk ? 'row-urgent' : ''}>
                       <td><span className="mono">{b.id}</span><div className="faint small">{b.plantName} · ground {fmtDay(b.date)}</div></td><td>{b.grade}</td>
-                      <td className="numeric">{b.s3 ?? '—'}</td><td className="numeric">{b.s7 ?? '—'}</td><td className={`numeric ${b.atRisk ? 'tone-danger' : ''}`}><b>{b.p28}</b></td>
-                      <td className="numeric">{b.bisMin} · {b.target}</td><td><StatusChip tone={b.atRisk ? 'danger' : 'success'}>{b.atRisk ? 'At risk' : 'On track'}</StatusChip></td>
+                      <td className="numeric">{b.s3 ?? '—'}</td><td className="numeric">{b.s7 ?? '—'}</td><td className="numeric"><b>{b.atRisk ? <Loss tag={false}>{b.p28}</Loss> : b.p28}</b></td>
+                      <td className="numeric">{b.bisMin} · {b.target}</td><td>{b.atRisk ? <LossChip title="Forecast 28-day strength below the BIS release target: a quality loss">At risk</LossChip> : <StatusChip tone="success">On track</StatusChip>}</td>
                     </tr>
                   ))}</tbody>
                 </table>

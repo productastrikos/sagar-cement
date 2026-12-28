@@ -30,6 +30,8 @@ export const TOURS = {
         say: 'Zooming into one plant: production, quality, energy, buildings, utilities, fire, yard, security and data — each tile shows its worst band, and the AI tells you what to deal with first.' },
       { target: panel('Deal with first'), title: 'AI decides the order', optional: true,
         say: 'This list is ranked by the AI on severity, confidence and rupee impact, so the shift in-charge starts with what matters most.' },
+      { target: panel('Floor alerts'), title: 'Notify the floor', optional: true,
+        say: 'On a critical or high advisory, Notify the floor drafts a short, calm message for the area it names and the channel you choose. A second person must approve it before it is shown as sent, then the log shows delivery and an acknowledgement. It is all simulated: no PA, sign or device is connected.' },
     ],
   },
   twin: {
@@ -57,18 +59,18 @@ export const TOURS = {
     ],
   },
   connectivity: {
-    title: 'Connectivity & data health', blurb: 'Data receipt that survives outages',
+    title: 'Connectivity & data health', blurb: 'Data receipt designed to ride through outages',
     steps: [
       { path: '/connectivity', title: 'The immediate priority', target: 'h1',
-        say: 'In the meeting, the immediate priority was to stabilise data receipt — the earlier integration stalled once raw data reached a server. This screen is that fix.' },
+        say: 'Data receipt comes first: the earlier integration stalled once raw data reached a server. This screen is that fix.' },
       { target: panel('From instrument to model'), title: 'Nothing silently dropped', optional: true,
-        say: 'Every record passes an edge gateway at the plant: disk-backed buffering, validation, unit normalisation, and a dead-letter queue. Records lost today: zero.' },
+        say: 'Every record passes an edge gateway at the plant: disk-backed buffering, validation, unit normalisation, and a dead-letter queue. In this demo the records-lost counter reads zero.' },
       { target: panel('The broken-pipe test'), title: 'Try to lose data', optional: true,
         say: 'Let me prove it. I will cut the Mattampally WAN link for sixty seconds.',
         post: async (h) => { await h.click(btn('Cut the WAN for 60 s')); await h.wait(1200); } },
       { target: panel('Edge gateways'), title: 'Buffering, then replay', optional: true, hold: 3000,
-        say: 'Watch the Mattampally gateway: the uplink is down and the buffer climbs on local disk. When the link returns, it replays in order. Nothing is lost.' },
-      { target: panel('Dead-letter queue'), title: 'Held, never dropped', optional: true,
+        say: 'Watch the Mattampally gateway: the uplink is down and the buffer climbs on local disk. When the link returns, it replays in order. In this demo nothing is lost; how a real deployment behaves is to be confirmed in the deployment design.' },
+      { target: panel('Dead-letter queue'), title: 'Held for review', optional: true,
         say: 'Bad rows — a broken oxide total, a free-text sample name, a preliminary calorimeter result — wait here for a person to release or discard. They never reach the models.' },
     ],
   },
@@ -168,26 +170,86 @@ export const TOURS = {
         say: 'The same impact is split by model and by domain, so you can see whether quality, energy, process or utilities is paying back.' },
     ],
   },
-  platform: {
-    title: 'Platform & architecture', blurb: 'Requirement coverage',
+  executive: {
+    title: 'Executive summary', blurb: 'The Group head’s one page',
     steps: [
-      { path: '/platform', target: panel('Requirement coverage'), title: 'Every meeting point covered', optional: true,
-        say: 'Every requirement from the November meeting maps to a live screen. S!aP sits above the existing DCS, QCX and SAP — read-only at the OT boundary — and one configured plant becomes the template for the next project.' },
+      { path: '/executive', title: 'The Group head’s page', target: 'h1', optional: true,
+        say: 'This is the executive summary: six group KPIs across all six plants, then what the AI has found, the three advisories to deal with first, the best and worst plant, and a snapshot of the fleet. Everything on it is simulated, and the rupee figures are estimates.',
+        value: 'The whole group on one screen, with every number a click from its source.' },
+      { target: panel('AI impact'), title: 'What the AI has found', optional: true,
+        say: 'Found is what the advisory engine has identified per month, approved is what people have applied. These are estimates before verification; the AI impact page shows them by plant and engine.' },
+      { target: panel('Best and worst plant'), title: 'Best and worst plant', optional: true,
+        say: 'Two measures, electrical energy per tonne and capacity utilisation, with the best and worst plant for each. Plants differ in type, so the comparison is a prompt to look, not a verdict.' },
+    ],
+  },
+  fleet: {
+    title: 'Fleet management', blurb: 'Trucks, trips and loading (simulated)',
+    steps: [
+      { path: '/fleet', title: 'Every truck on one map', target: '.truck-map', optional: true,
+        say: 'This is fleet management. Cement trucks and inbound material tippers move along their routes from the six plants, coloured green on time, amber at risk, red late. Everything here is simulated: the drivers, plates and positions are fictional.',
+        value: 'One live picture of what is on the road, and what will be late.' },
+      { target: panel('Trips'), title: 'ETA and delay risk', optional: true,
+        say: 'Each trip shows the cement grade, tonnes loaded, destination, a predicted arrival with its range, and the delay risk against the promised time. Select a truck for its driver, load and lifecycle.' },
+      { path: '/fleet/orders', target: panel('Ready to release'), title: 'Dispatch: cement that is ready', optional: true,
+        say: 'Dispatch and loading is one tab. At the top, orders come from cement that is actually ready, by plant and grade. Each is matched to its destination, a due time and the best free truck.' },
+      { path: '/fleet/orders', target: panel('loading bays'), title: 'Loading bays', optional: true,
+        say: 'Below the orders, one tile per loading bay with a stylised camera view, the order it is filling, and the tonnes or bags counted against the target. These are drawn views, not video.' },
+      { path: '/fleet/lifecycle', target: panel('Where the trips are'), title: 'Where trips lose time', optional: true,
+        say: 'Every trip runs from ordered to return. A stage that runs long is highlighted, so you can see whether time is lost at the gate, the weighbridge, loading or on the road.' },
+      { path: '/fleet/maintenance', target: panel('Vehicles'), title: 'Vehicle maintenance', optional: true,
+        say: 'Next service, tyre and brake health, breakdown risk, open work orders and document expiries, with the riskiest trucks first.' },
+      { path: '/fleet/supervisor', target: panel('Waiting for a supervisor'), title: 'Ask the fleet supervisor', optional: true,
+        say: 'Anyone can ask the Fleet supervisor chat about a truck, a trip or the fleet. An AI drafts the answer from the fleet data, but the person asking sees nothing until a supervisor approves it, edits it, answers in their own words or rejects it with a reason. Every decision is in the audit log.' },
+    ],
+  },
+  benchmark: {
+    title: 'Plant benchmark', blurb: 'Six plants side by side',
+    steps: [
+      { path: '/benchmark', title: 'Six plants, one table', target: panel('Plant comparison'), optional: true,
+        say: 'This is the plant benchmark. The six plants sit side by side on the key measures. The best plant in its group is marked best, and the one furthest from it carries the loss marker with its gap. Grinding units make no clinker, so energy, cost and CO₂ compare within each type. Everything is simulated.',
+        value: 'Which plant is ahead, which is behind, and by how much, at a glance.' },
+      { target: panel('What good looks like'), title: 'What the best plant does differently', optional: true,
+        say: 'For each gap, the AI lists which operating parameters differ, such as alternative fuel share, false air or power factor, and recommends moving the best plant’s practice across. Each recommendation shows the two values, an estimated effect in rupees or kilowatt-hours, and a confidence. Where the data cannot explain a gap, it says so instead of guessing.' },
+      { target: panel('What-if simulator'), title: 'Try a change safely', optional: true,
+        say: 'Pick a plant and move an input the simulation already models, and you see the estimated effect on cost, electrical energy and CO₂ per tonne. The assumptions are on screen, nothing is written to any plant, and Reset returns every input to today’s value.' },
+    ],
+  },
+  sustainability: {
+    title: 'Sustainability', blurb: 'CO₂, fuel, waste and quality together (estimated)',
+    steps: [
+      { path: '/sustainability', title: 'CO₂ per tonne by plant', target: panel('CO₂ per tonne of cement'), optional: true,
+        say: 'This is sustainability. CO₂ per tonne of cement is estimated for each plant from its clinker factor, kiln fuel mix and power mix, with the factors shown on the page. It is an estimate on simulated data, shown beside the Energy page’s reported Scope 1 plus 2 figure.',
+        value: 'See where the CO₂ comes from: the limestone, the kiln fuel or the power.' },
+      { path: '/sustainability/waste', title: 'Waste and alternative fuels', target: panel('Waste used as fuel'), optional: true,
+        say: 'Waste management shows alternative fuel and by-products used, waste-heat recovery, stack emissions against their limits and wastewater. What the demo does not model, like waste intake by type, is shown as not modelled rather than invented.' },
+      { path: '/sustainability/quality', title: 'Quality beside CO₂', target: panel('Quality and CO₂ side by side'), optional: true,
+        say: 'Strength, free lime and the BIS pass rate sit next to CO₂ per tonne, so lower carbon is never bought with weaker cement without anyone noticing.' },
+      { path: '/sustainability/ideas', title: 'Process-control ideas', target: panel('ideas'), optional: true,
+        say: 'Last, AI suggestions that cut CO₂ or cost, each with its evidence, an estimated effect and a confidence. They only recommend. Nothing is applied automatically.' },
+    ],
+  },
+  platform: {
+    title: 'Platform & architecture', blurb: 'What each block does, and what works today',
+    steps: [
+      { path: '/platform', target: panel('Architecture'), title: 'What each block does', optional: true,
+        say: 'This is the architecture. Each block says what it does and carries a chip: Live works in this app today, Simulated works but runs on simulated data, Planned is not built yet. S!aP sits above the existing DCS, QCX and SAP, read-only at the OT boundary, and nothing writes back to the DCS.' },
     ],
   },
 };
 
-export const TOUR_ORDER = ['overview', 'command', 'twin', 'impact', 'utilities', 'connectivity', 'lab', 'field', 'genealogy', 'quality', 'prediction', 'energy', 'power', 'dispatch', 'efficiency', 'advisory', 'platform'];
+// The guided demo keeps its storyline; the Executive, Fleet, Benchmark and Sustainability chapters are offered on their own, after it.
+const FULL_ORDER = ['overview', 'command', 'twin', 'impact', 'utilities', 'connectivity', 'lab', 'field', 'genealogy', 'quality', 'prediction', 'energy', 'power', 'dispatch', 'efficiency', 'advisory', 'platform'];
+export const TOUR_ORDER = [...FULL_ORDER, 'executive', 'fleet', 'benchmark', 'sustainability'];
 
 export const FULL_TOUR = buildFullTour({
   tours: TOURS,
-  order: TOUR_ORDER,
+  order: FULL_ORDER,
   title: 'ClinkerIQ guided demo',
   intro: { path: '/', title: 'Welcome', target: 'h1', say: 'Welcome to S!aP ClinkerIQ. I will drive from here. Pause me, step back, jump to a chapter, or just ask a question at any time.' },
   outro: { path: '/', title: 'Summary', target: 'h1', say: 'That is S!aP for Sagar Cements: a live digital twin with AI in every zone, smart-factory utilities and BMS, stable lab and plant data, clinker-to-cement quality on true residence time, strength forecast on grinding day, and power cost optimised against four state tariffs. Ask me anything about the plants.' },
 });
 
-const KEY_FOR = { '/': 'overview', '/command': 'command', '/twin': 'twin', '/impact': 'impact', '/utilities': 'utilities', '/connectivity': 'connectivity', '/lab': 'lab', '/field': 'field', '/genealogy': 'genealogy', '/quality': 'quality', '/prediction': 'prediction', '/energy': 'energy', '/power': 'power', '/dispatch': 'dispatch', '/efficiency': 'efficiency', '/advisory': 'advisory', '/platform': 'platform' };
+const KEY_FOR = { '/': 'overview', '/command': 'command', '/twin': 'twin', '/impact': 'impact', '/utilities': 'utilities', '/connectivity': 'connectivity', '/lab': 'lab', '/field': 'field', '/genealogy': 'genealogy', '/quality': 'quality', '/prediction': 'prediction', '/energy': 'energy', '/power': 'power', '/dispatch': 'dispatch', '/efficiency': 'efficiency', '/advisory': 'advisory', '/platform': 'platform', '/fleet': 'fleet', '/executive': 'executive', '/benchmark': 'benchmark', '/sustainability': 'sustainability' };
 export function tourKeyForPath(pathname = '/') {
   return KEY_FOR[`/${pathname.split('/')[1] || ''}`] || 'overview';
 }
@@ -210,7 +272,11 @@ const PROMPTS = {
   efficiency: 'Show me process efficiency.',
   advisory: 'Show me the AI advisory.',
   impact: 'Show me the AI impact.',
-  platform: 'Show me the platform and requirement coverage.',
+  platform: 'Show me the platform architecture and what is live.',
+  fleet: 'Show me fleet management and the live trucks.',
+  executive: 'Show me the executive summary.',
+  benchmark: 'Show me the plant benchmark.',
+  sustainability: 'Show me sustainability and CO₂ per tonne.',
 };
 
 export const TOUR_CONFIG = { tours: TOURS, order: TOUR_ORDER, full: FULL_TOUR, keyForPath: tourKeyForPath, prompts: PROMPTS };

@@ -7,8 +7,10 @@ const CN = require('./connectivity');
 const PW = require('./power');
 const ADV = require('./advisory');
 const FX = require('./factory');
+const FLEET = require('../fleet/sim');
+const FLOOR = require('./floorAlerts');
 const HIST = require('../kpi/history');
-const { KPIS } = require('../kpi/registry');
+const { KPIS, resetMemo } = require('../kpi/registry');
 const { notify } = require('./store');
 
 const TICK_MS = 5000;
@@ -23,6 +25,7 @@ function init() {
   CN.seed();
   PW.init();
   FX.init();
+  FLEET.init();
   // The demo opens on a live story: XRF drift at Mattampally Kiln 2 and a wet,
   // low-glass slag rake at Jajpur (research scenarios 1 and 6).
   const s1 = SC.start('S1', 'MTP', 'K2'); s1.startedAt -= 60000; s1.level = 1;
@@ -40,9 +43,15 @@ function tick(quiet = false) {
   CN.tick();
   PW.tick();
   FX.tick();
+  if (!quiet) FLEET.tick(); // the fleet starts from its own start state, so the boot-time quiet ticks skip it
+  FLOOR.tick(); // simulated delivery and acknowledgement of approved floor alerts
   ADV.tickEffects();
+  // The advisory KPIs (open, critical, impact still open) read the advisory list. Build it from THIS tick's state and drop any older memo first,
+  // so those cards are never a tick behind the advisory page, the header and the bell that read the same list.
+  ADV.build();
+  resetMemo();
   HIST.tick(KPIS);
-  const list = ADV.build();
+  const list = ADV.build(); // again, now that the KPIs have moved: an applied advisory's Before → Now proof reads them
   if (!quiet) {
     for (const a of list) {
       if (!seen.has(a.id) && a.status === 'open' && ['critical', 'high'].includes(a.severity)) {
@@ -64,4 +73,13 @@ function start() {
 
 const status = () => ({ ticks, lastTickAt, tickMs: TICK_MS });
 
-module.exports = { start, tick, status, TICK_MS };
+/**
+ * An advisory was applied or dismissed between two ticks. The advisory list, the AI impact ledger, the bell and the header move at once;
+ * record the advisory KPI cards again now so they do not show the old figure until the next tick.
+ */
+function refreshAdvisoryKpis() {
+  resetMemo();
+  HIST.tick(KPIS.filter((k) => k.ai));
+}
+
+module.exports = { start, tick, status, TICK_MS, refreshAdvisoryKpis };

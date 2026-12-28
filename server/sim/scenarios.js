@@ -119,7 +119,7 @@ const DEFS = {
     title: 'GBFS quality drift (low glass, monsoon moisture) → PSC strength risk',
     short: 'GBFS drift → PSC strength risk',
     domain: 'quality', plantType: 'grinding', plant: 'JJP', line: 'CM1', severity: 'critical', confidence: 84,
-    engine: 'S!aP 28-day strength forecaster v2.0 (gradient boosting)',
+    engine: 'S!aP 28-day strength forecaster v2.0 (gradient boosting in production; simulated here)',
     cause: 'A wet slag rake (14% moisture) with glass content down to 81% overloads the VRM drier. Fineness slides and PSC strength heads for the IS 455 floor.',
     biases: {
       'g:SLAG_MOIST': 6, 'g:SLAG_GLASS': -12, 'lab:blaine': -38, 'lab:psdBand': -9, 'm:SEC': 3.2, 'lab:s28': -8.5, 'lab:s3': -4.5,

@@ -1,9 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { get, post, TOKEN_KEY } from './api';
+import { get, post, readToken, writeToken } from './api';
 
 const AuthContext = createContext(null);
-const read = () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } };
-const write = (v) => { try { if (v) localStorage.setItem(TOKEN_KEY, v); else localStorage.removeItem(TOKEN_KEY); } catch {} };
+const read = readToken;
+const write = writeToken;
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(read);

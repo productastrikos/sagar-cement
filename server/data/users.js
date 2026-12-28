@@ -10,7 +10,13 @@ const USERS = [
   { id: 'usr-quality', username: 'quality', email: 'quality@clinkeriq.demo', fullName: 'Lakshmi Iyer', role: 'quality_manager', roleLabel: 'Quality manager (lab)', passwordHash },
   { id: 'usr-process', username: 'process', email: 'process@clinkeriq.demo', fullName: 'Ravi Teja', role: 'process_engineer', roleLabel: 'CCR process engineer', passwordHash },
   { id: 'usr-energy', username: 'energy', email: 'energy@clinkeriq.demo', fullName: 'Farhan Siddiqui', role: 'energy_manager', roleLabel: 'Energy & power automation', passwordHash },
+  { id: 'usr-cxo', username: 'cxo', email: 'cxo@clinkeriq.demo', fullName: 'Rohan Malhotra', role: 'cxo', roleLabel: 'Group head', passwordHash },
+  { id: 'usr-plant', username: 'plant', email: 'plant@clinkeriq.demo', fullName: 'Naveen Kulkarni', role: 'plant_manager', roleLabel: 'Plant manager · Mattampally', plantId: 'MTP', passwordHash },
+  { id: 'usr-fleet', username: 'fleet', email: 'fleet@clinkeriq.demo', fullName: 'Kavitha Rao', role: 'fleet_manager', roleLabel: 'Fleet supervisor', passwordHash },
 ];
+
+// The four people the demo switcher features (only when SHOW_DEMO_LOGINS is on): group digital lead, group head, plant manager, fleet supervisor.
+const FEATURED = ['usr-admin', 'usr-cxo', 'usr-plant', 'usr-fleet'];
 
 function findUserByIdentifier(identifier) {
   if (!identifier) return undefined;
@@ -25,4 +31,4 @@ function toPublicUser(user) {
   return pub;
 }
 
-module.exports = { USERS, DEMO_PASSWORD, findUserByIdentifier, findUserById, verifyPassword, toPublicUser };
+module.exports = { FEATURED, USERS, DEMO_PASSWORD, findUserByIdentifier, findUserById, verifyPassword, toPublicUser };

@@ -275,7 +275,8 @@ console.log('Demo incident: replay and reset');
   check(I.card('o.output').value === I.insight('o.output', { tf: '24H' }).hero.display, 'reset: card ≠ drawer hero afterwards');
 
   // Endpoints are admin-only; rejected calls change nothing.
-  const snap = () => JSON.stringify(SC.active.map((s) => [s.key, s.plant, s.applied.size, Math.round(s.startedAt / 1000)]));
+  // (No start time in the snapshot: later sections of this script call DEMO.reset() before these HTTP calls return, which restamps it and made this check race the clock.)
+  const snap = () => JSON.stringify(SC.active.map((s) => [s.key, s.plant, s.applied.size]));
   const stateBefore = snap();
   pending.push((async () => {
     for (const who of ['usr-quality', 'usr-process', 'usr-energy']) {
@@ -374,7 +375,7 @@ console.log('AI shift report');
   })());
 }
 
-Promise.all(pending).then(() => {
+Promise.all(pending).then(() => require('../fleet/selftest')(check)).then(() => require('./selftest-roles')(check)).then(() => require('./selftest-benchmark')(check)).then(() => require('./selftest-floor')(check)).then(() => require('./selftest-consistency')(check)).then(() => { // fleet management; runs last because it resets the demo
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 });

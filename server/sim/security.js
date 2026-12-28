@@ -10,6 +10,9 @@ const { round, hrand, HOUR } = require('./util');
 
 const level = (key, pid) => SC.active.find((a) => a.key === key && a.plant === pid)?.level || 0;
 
+const acked = new Set(); // security events a person acknowledged (plant:eventId); Reset demo clears them
+const resetAcks = () => acked.clear();
+
 function view(pid) {
   const cams = PLANT_SITE[pid].cameras;
   const online = F.get(pid, 'camOnline');
@@ -55,4 +58,4 @@ function view(pid) {
   };
 }
 
-module.exports = { view };
+module.exports = { view, acked, resetAcks };

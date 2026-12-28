@@ -2,13 +2,25 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Download, Info, Inbox, RotateCcw, Sparkles, X, XOctagon } from 'lucide-react';
-import { PLANT_OPTIONS } from '../lib/format';
+import { AlertTriangle, CheckCircle2, Download, Info, Inbox, RotateCcw, Sparkles, TrendingDown, X, XOctagon } from 'lucide-react';
+import { PLANT_OPTIONS, PLANT_NAME } from '../lib/format';
+import { useAuth } from '../lib/auth';
+import { lockedPlantOf } from '../lib/access';
 
 export const PLANT_EVENT = 'clinkeriq:plant';
 
 export const RAG_TONE = { normal: 'success', warning: 'warning', critical: 'danger' };
 export const SEV_TONE = { critical: 'danger', high: 'warning', medium: 'info', low: 'neutral' };
+
+/* ── Losses ─────────────────────────────────────────────────────────────────
+ * The one way to show a loss or an overrun: extra power or fuel cost against plan, ₹ lost or at risk, quality loss, downtime,
+ * a truck waiting at a bay, a delayed trip. Red (the danger tokens) means loss and nothing else; the "LOSS" marker and its icon
+ * mean it is never colour alone. Do not wrap a value that is not a loss. */
+export const LossTag = ({ title }) => <span className="loss-tag" title={title || 'A loss or an overrun'}><TrendingDown size={10} aria-hidden="true" />LOSS</span>;
+/** A value that is a loss, with the marker. */
+export const Loss = ({ children, title, tag = true, className = '' }) => <span className={`loss-value ${className}`}>{children}{tag && <LossTag title={title} />}</span>;
+/** A status chip that states a loss (a late trip, a vehicle out of service). */
+export const LossChip = ({ children, title }) => <span className="status-chip status-chip-danger loss-chip" title={title}>{children}<LossTag title={title} /></span>;
 
 export function PageHeader({ title, subtitle, actions, breadcrumb }) {
   return (
@@ -125,10 +137,12 @@ export function Toggle({ on, onChange, label }) {
 /** The page's plant filter lives in the URL (?plant=) so it survives navigation and links. */
 export function usePlantParam(fallback) {
   const [sp, setSp] = useSearchParams();
-  const plant = sp.get('plant') || fallback || '';
+  const locked = lockedPlantOf(useAuth()?.user); // a plant manager's filter is fixed to their plant, whatever the URL says
+  const plant = locked || sp.get('plant') || fallback || '';
   // Tell the shell which plant this page is really showing (for the header crumb).
   useEffect(() => { window.dispatchEvent(new CustomEvent(PLANT_EVENT, { detail: plant })); }, [plant]);
   const setPlant = (v) => {
+    if (locked) return;
     const next = new URLSearchParams(sp);
     if (v) next.set('plant', v); else next.delete('plant');
     setSp(next, { replace: true });
@@ -137,6 +151,15 @@ export function usePlantParam(fallback) {
 }
 
 export function PlantSelect({ value, onChange, includeAll = true, only, label = 'Plant' }) {
+  const locked = lockedPlantOf(useAuth()?.user);
+  if (locked) {
+    return (
+      <label className="fb-field">
+        <span className="app-label">{label}</span>
+        <select className="app-select" value={locked} disabled aria-label={`${label}: fixed to ${PLANT_NAME[locked]} for your role`} title="Your role is fixed to this plant"><option value={locked}>{PLANT_NAME[locked]}</option></select>
+      </label>
+    );
+  }
   const opts = PLANT_OPTIONS.filter(([id]) => !only || only.includes(id));
   return (
     <label className="fb-field">

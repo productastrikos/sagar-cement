@@ -11,7 +11,7 @@ import { kpisSection, tableSection, seriesSection, trendSection, plantFilter } f
 import { KpiRow } from '../components/Kpi';
 import { PageAdvisoryStrip } from '../components/Advisory';
 import { SeriesChart, TrendChart, Legend, fmtNum } from '../components/charts';
-import { PageHeader, Panel, PageState, FilterBar, PlantSelect, DownloadIcon, Progress, usePlantParam } from '../components/ui';
+import { PageHeader, Panel, PageState, FilterBar, PlantSelect, DownloadIcon, Loss, Progress, usePlantParam } from '../components/ui';
 
 const MIX = [['Grid', 'app-series-1'], ['CPP', 'app-info'], ['WHRS', 'app-teal'], ['Solar', 'app-warning'], ['Hydro', 'app-success']];
 
@@ -60,7 +60,7 @@ export default function Energy() {
                   <tbody>{data.plants.map((p) => (
                     <tr key={p.id} className={`is-clickable ${plant === p.id ? 'is-selected' : ''}`} tabIndex={0} onClick={() => setPlant(plant === p.id ? '' : p.id)} onKeyDown={(e) => e.key === 'Enter' && setPlant(p.id)}>
                       <td><b>{p.name}</b><div className="faint small">{p.state} · {p.type}</div></td><td className="numeric">{p.loadMw}</td>
-                      <td className={`numeric ${p.sec > 75 ? 'tone-danger' : p.sec > 70 ? 'tone-warning' : ''}`}>{p.sec}</td><td className="numeric">{p.shc ?? '—'}</td>
+                      <td className={`numeric ${p.sec > 70 && p.sec <= 75 ? 'tone-warning' : ''}`}>{p.sec > 75 ? <Loss title="Electrical SEC above 75 kWh/t: extra power per tonne">{p.sec}</Loss> : p.sec}</td><td className="numeric">{p.shc ?? '—'}</td>
                       <td className="numeric">{p.green}</td><td className="numeric">{p.powerCost}</td><td className="numeric">{p.pfCost.toLocaleString('en-IN')}</td>
                       <td><span className={`slot slot-${p.slot.toLowerCase().replace('-', '')}`}>{p.slot}</span> <span className="faint small">₹{p.rate}/{p.unit}</span></td>
                     </tr>

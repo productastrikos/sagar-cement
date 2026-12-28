@@ -93,7 +93,7 @@ router.get('/yard', (req, res) => {
 });
 
 /* ── Security & access ─────────────────────────────────────────────────── */
-const acked = new Set();
+const acked = SEC.acked; // lives in sim/security.js so Reset demo can clear it
 router.get('/security', (req, res) => {
   const p = plantOf(req.query);
   const v = SEC.view(p);

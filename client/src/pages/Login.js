@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Moon, Sun, User } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { applyTheme, useTheme } from '../lib/theme';
+import { useDemoUsers } from '../lib/demoUsers';
+import '../styles/roles.css';
 
 const DEMO = [['admin', 'Group digital lead'], ['quality', 'Quality manager (lab)'], ['process', 'CCR process engineer'], ['energy', 'Energy & power automation']];
 
@@ -14,6 +16,7 @@ export default function Login() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const people = useDemoUsers(); // null unless the server runs with SHOW_DEMO_LOGINS=true
   const userRef = useRef(null);
   const passRef = useRef(null);
   useEffect(() => userRef.current?.focus(), []);
@@ -23,6 +26,7 @@ export default function Login() {
     setBusy(true); setError(null);
     try { await login(username.trim(), password); } catch (err) { setError(err.message); setPassword(''); passRef.current?.focus(); setBusy(false); }
   };
+  const signInAs = async (p) => { setBusy(true); setError(null); try { await login(p.username, p.password); } catch (err) { setError(err.message); setBusy(false); } };
   const fill = (u) => { setUsername(u); setPassword('Astrikos2026'); passRef.current?.focus(); };
 
   return (
@@ -40,7 +44,7 @@ export default function Login() {
         </div>
         <p className="login-lead">Lab-to-plant quality and energy intelligence</p>
         <p className="login-desc">
-          One view of six plants: every lab instrument, DCS tag, meter and camera connected read-only, data receipt that survives outages,
+          One view of six plants: every lab instrument, DCS tag, meter and camera connected read-only, data receipt designed to ride through outages,
           clinker-to-cement correlation that respects residence time, and power costs optimised against four state tariffs.
         </p>
         <div className="wo-steps" aria-label="How it works">
@@ -77,6 +81,14 @@ export default function Login() {
           <button type="submit" className="app-primary-btn" style={{ height: 42 }} disabled={busy || !username || !password}>
             {busy ? <Loader2 size={16} className="spin" /> : null}{busy ? 'Signing in…' : 'Sign in'}{!busy && <ArrowRight size={16} />}
           </button>
+          {people && (
+            <div className="demo-chips" role="group" aria-label="Sign in as a demo person">
+              <div className="demo-chips-label">Demo people · one click</div>
+              <div className="demo-chip-row">
+                {people.map((p) => <button key={p.username} type="button" className="demo-chip" disabled={busy} onClick={() => signInAs(p)}><b>{p.fullName}</b><span>{p.roleLabel}</span></button>)}
+              </div>
+            </div>
+          )}
           <div className="demo-cred">
             <div>
               Demo password <b>Astrikos2026</b>. Fill in as:{' '}

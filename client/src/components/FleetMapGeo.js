@@ -148,6 +148,9 @@ function MapBehaviour() {
   return null;
 }
 
+// Shared with the fleet-management live map (fleet/TruckMap.js), so both maps use one basemap, one bounds and one set of labels.
+export { Basemap, MapBehaviour, REGION, CITIES, STATES };
+
 export default function FleetMapGeo(props) {
   const { plants, hq, ragOf, label, onPick } = props;
   const theme = useTheme();

@@ -30,7 +30,7 @@ export default function Connectivity() {
       const r = await post('/connectivity/simulate', { action, plant: p });
       toast(action === 'wan' ? 'warning' : 'info',
         action === 'wan' ? `WAN cut at ${PLANT_NAME[p]} for 60 s` : action === 'malformed' ? 'Malformed XRF row injected' : 'DCOM patch failure simulated',
-        action === 'wan' ? 'Watch the gateway buffer climb, then replay in order on reconnect — nothing is lost.' : action === 'malformed' ? `${r.record?.id} held in the dead-letter queue; the models never saw it.` : 'The XRF OPC DA link drops and the calorimeter log freezes — data health catches it in minutes.');
+        action === 'wan' ? 'Watch the gateway buffer climb, then replay in order on reconnect. The records-lost counter stays at zero in this simulation.' : action === 'malformed' ? `${r.record?.id} held in the dead-letter queue; the models never saw it.` : 'The XRF OPC DA link drops and the calorimeter log freezes — data health catches it in minutes.');
       reload(); refresh();
     } catch (e) { toast('danger', 'Simulation failed', e.message); }
   };
@@ -59,7 +59,7 @@ export default function Connectivity() {
 
   return (
     <div className="page">
-      <PageHeader title="Connectivity & data health" subtitle="Stabilise data receipt first — the immediate priority from the 6 November meeting"
+      <PageHeader title="Connectivity & data health" subtitle="Stabilise data receipt first: lab and plant records must arrive complete before anything is built on them"
         actions={data && <button type="button" className="app-control-btn btn-md" onClick={download}><Download size={14} /> Download page</button>} />
       <PageAdvisoryStrip pageId="connectivity" match={(a) => a.domain === 'data'} />
       <FilterBar showReset={!!plant} onReset={() => setPlant('')}><PlantSelect value={plant} onChange={setPlant} /></FilterBar>
@@ -82,12 +82,12 @@ export default function Connectivity() {
               <button type="button" className="app-control-btn btn-md" onClick={() => simulate('dcom')}><ShieldOff size={14} /> Simulate a DCOM patch failure</button>
             </div>
             <p className="faint small" style={{ margin: '10px 0 0', maxWidth: 'none' }}>
-              The earlier integration stalled because raw data reached a server with nothing in between. Here every record passes an edge gateway with disk-backed
-              store-and-forward, validation and a dead-letter queue before anything downstream sees it.
+              The earlier integration stalled because raw data reached a server with nothing in between. In the design, every record passes an edge gateway (disk-backed
+              store-and-forward, validation and a dead-letter queue) before anything downstream sees it; in this demo that path is simulated.
             </p>
           </Panel>
 
-          <Panel eyebrow="Ingestion pipeline · today" title="From instrument to model, with nothing silently dropped">
+          <Panel eyebrow="Ingestion pipeline · today" title="From instrument to model: held records are shown, not dropped">
             <div className="pipe">
               <div className="pipe-step"><div className="n">1 · Connect</div><div className="t">{num(data.connectors.length)} connectors</div><div className="d">{data.connectors.filter((c) => c.state === 'online').length} online · read-only at the OT boundary</div></div>
               <div className="pipe-step"><div className="n">2 · Buffer</div><div className="t">{num(data.gateways.reduce((s, g) => s + g.buffer, 0))} queued</div><div className="d">Disk-backed store-and-forward at each plant edge</div></div>

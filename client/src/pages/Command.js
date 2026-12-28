@@ -15,6 +15,7 @@ import { PageHeader, Panel, PageState, usePlantParam } from '../components/ui';
 import { AlarmList, DomainTile, PlantBar, SimNote } from '../components/factory';
 import { AssetTable, daysText } from '../components/Assets';
 import ShiftReportButton from '../components/ShiftReport';
+import { FloorAlertsLog } from '../components/NotifyFloor';
 
 const ICON = { production: Factory, quality: Dna, energy: Zap, facility: Building2, utilities: Gauge, safety: Flame, yard: Truck, security: ShieldCheck, data: Cable };
 
@@ -58,6 +59,7 @@ export default function Command() {
                 : <div className="alarm-empty">No open advisories for this plant.</div>}
             </Panel>
           </div>
+          <FloorAlertsLog plant={plant} />
           <div className="domain-grid">
             {data.domains.map((d) => (
               <DomainTile key={d.key} title={d.label} icon={ICON[d.key]} rag={d.rag} cards={d.cards} onOpen={() => navigate(`${d.route}${d.route.includes('?') ? '&' : '?'}plant=${plant}`)}

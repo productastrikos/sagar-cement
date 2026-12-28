@@ -6,6 +6,8 @@ const { byId } = require('../domain/plants');
 const { PLANT_SITE } = require('../domain/site');
 const F = require('./factory');
 const SC = require('./scenarios');
+const FLEET_VIEWS = require('../fleet/views');
+const FLEET_SIM = require('../fleet/sim');
 const { clamp, round, hrand, istHour } = require('./util');
 
 const REG = { TG: 'TS', AP: 'AP', MP: 'MP', OD: 'OD' };
@@ -40,10 +42,12 @@ function view(pid) {
     return { ...w, state: down ? 'calibration' : 'online', role: repurposed ? 'Outbound gross (temporary)' : w.name.split('· ')[1], utilPct: down ? 0 : round(clamp(util, 0, 100), 0), lastCal: down ? 'In progress' : `${5 + Math.floor(hrand(`${pid}${w.id}cal`) * 80)} days ago` };
   });
 
-  const bays = site.bays.map((b, i) => {
-    const running = hrand(`${pid}${b.id}run${Math.floor(Date.now() / 600000)}`) > 0.12;
-    const fill = round(hrand(`${pid}${b.id}${Math.floor(Date.now() / 30000)}`) * 100, 0);
-    return { ...b, state: running ? 'loading' : 'idle', truck: running ? plate(pid, i, 'bay') : null, fillPct: running ? fill : 0, tph: running ? Math.round(b.tph * (0.82 + hrand(`${pid}${b.id}tph`) * 0.15)) : 0 };
+  // The loading bays are the same physical bays the Fleet management page shows, so they read the fleet simulation's bay state
+  // (same trucks, same tonnes loaded) instead of keeping a second, unrelated picture of them.
+  const fleetBays = FLEET_VIEWS.loading(FLEET_SIM.world(), { plant: pid }).plants[0].bays;
+  const bays = site.bays.map((b) => {
+    const t = fleetBays.find((x) => x.id === b.id)?.trip || null;
+    return { ...b, state: t ? 'loading' : 'idle', truck: t ? t.plate : null, fillPct: t ? Math.round(Math.min(1, t.loadedT / t.targetT) * 100) : 0, tph: t ? Math.round(t.ratePerHour) : 0 };
   });
 
   const qTrucks = Array.from({ length: Math.min(queue, 40) }, (_, i) => {

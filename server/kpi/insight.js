@@ -82,7 +82,7 @@ function aggregate(def, src, filters) {
   let wsum = 0;
   for (const id of ids) {
     const s = HIST.store[def.id][id][src];
-    const w = def.kind === 'sum' ? 1 : byId[id].cementMtpa;
+    const w = def.kind === 'sum' ? 1 : def.weightOf ? def.weightOf(id) : byId[id].cementMtpa; // `weightOf`: a KPI whose all-plants value is a pooled rate (e.g. fleet on-time = all deliveries ÷ all deliveries), not a capacity-weighted mean
     for (let i = 0; i < len; i++) out[i] += s[i] * w;
     wsum += w;
   }
@@ -177,6 +177,7 @@ function card(id, filters = {}) {
       if (worst) foot = `Weakest: ${worst.pid} ${fmt(def, worst.v)}`;
     }
   } else if (filters.plant) foot = `${byId[filters.plant]?.name || ''} · ${threshText(def)}`;
+  if (def.foot) foot = def.foot(filters, foot) || foot; // a KPI may add a note of its own (the Advisory card's one-off ₹)
   // Trend vs the prior period of the default comparison window.
   const src = def.grain === 'rec' ? 'daily' : 'hourly';
   const arr = aggregate(def, src, filters);
@@ -294,5 +295,7 @@ function insight(id, { tf, filters = {}, dim } = {}) {
 }
 
 function applyRec(recId) { kpiDecisions[recId] = { at: Date.now() }; }
+/** Reset demo: every KPI drawer recommendation goes back to "not applied". */
+function resetRecs() { for (const k of Object.keys(kpiDecisions)) delete kpiDecisions[k]; }
 
-module.exports = { card, insight, applyRec, fmt, rag, currentValue };
+module.exports = { card, insight, applyRec, resetRecs, fmt, rag, currentValue };

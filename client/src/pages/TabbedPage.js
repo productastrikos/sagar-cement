@@ -1,10 +1,12 @@
-// Tabbed wrapper for the four sidebar groups (Quality, Energy, Site, Platform).
+// Tabbed wrapper for the sidebar groups (Quality, Energy, Sustainability, Site, Fleet, Platform).
 // It is a layout route: each tab is an EXISTING page served at its EXISTING path, rendered
 // unchanged through <Outlet/>. The tab bar stays mounted while tabs change, so keyboard
 // focus survives an arrow-key switch.
 import React, { Suspense, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loading } from '../components/ui';
+import { FLEET_GROUP } from '../fleet';
+import { SUSTAIN_GROUP } from '../sustain';
 
 // `routes` lists every path pattern a tab answers to (defaults to its `to`).
 export const TAB_GROUPS = [
@@ -25,6 +27,8 @@ export const TAB_GROUPS = [
     { to: '/yard', label: 'Yard & logistics' },
     { to: '/security', label: 'Security & access' },
   ] },
+  SUSTAIN_GROUP,
+  FLEET_GROUP,
   { key: 'platform', label: 'Platform', tabs: [
     { to: '/connectivity', label: 'Connectivity & data health' },
     { to: '/field', label: 'Field & vision' },
@@ -33,7 +37,7 @@ export const TAB_GROUPS = [
   ] },
 ];
 
-export const tabActive = (tab, pathname) => pathname === tab.to || pathname.startsWith(`${tab.to}/`);
+export const tabActive = (tab, pathname) => pathname === tab.to || (!tab.exact && pathname.startsWith(`${tab.to}/`)); // `exact` for a tab whose path is the parent of its siblings
 export const groupActive = (group, pathname) => group.tabs.some((t) => tabActive(t, pathname));
 
 export default function TabbedPage({ group }) {

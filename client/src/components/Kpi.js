@@ -3,16 +3,20 @@ import React, { useEffect } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useKpi } from '../lib/kpi';
 import { KpiIcon } from '../lib/icons';
-import { TrendBadge } from './ui';
+import { LossTag, TrendBadge } from './ui';
+import { isLossCard } from '../lib/loss';
 
 export function KpiCard({ c, compact }) {
   const { open, openKpi, syncKpi } = useKpi();
   const isOpen = open?.id === c.id && JSON.stringify(open?.filters || {}) === JSON.stringify(c.filters || {});
   useEffect(() => { if (isOpen) syncKpi(c); }, [isOpen, c, syncKpi]);
   const unit = c.unit && c.unit !== '' ? ` ${c.unit}` : '';
+  const loss = isLossCard(c); // a cost over plan, an amount lost or a delay: shown in the loss style with a LOSS marker
+  const lossCls = loss ? ' is-loss' : '';
+  const lossTag = loss ? <LossTag title="This value is a loss or an overrun" /> : null;
   return (
     <button type="button" className={`kpi-card ${isOpen ? 'is-open' : ''}`} onClick={() => openKpi(c)}
-      aria-haspopup="dialog" aria-expanded={isOpen} aria-label={`${c.label}: ${c.value}${unit}. Open details`}
+      aria-haspopup="dialog" aria-expanded={isOpen} aria-label={`${c.label}: ${c.value}${unit}${loss ? ', a loss' : ''}. Open details`}
       data-kpi data-kpi-trend={c.trend ? `${c.trend.change > 0 ? 'up' : 'down'} ${Math.abs(c.trend.change)}% ${c.trend.cap}` : undefined} data-kpi-note={c.foot}>
       <div className="kpi-top">
         <span className="kpi-label">{c.label}</span>
@@ -20,10 +24,10 @@ export function KpiCard({ c, compact }) {
       </div>
       {c.trend && !compact ? (
         <div className="kpi-value-row">
-          <div className="kpi-value astk-numeric">{c.value}<span className="kpi-unit">{unit}</span></div>
+          <div className={`kpi-value astk-numeric${lossCls}`}>{c.value}<span className="kpi-unit">{unit}</span>{lossTag}</div>
           <TrendBadge change={c.trend.change} good={c.trend.good} />
         </div>
-      ) : <div className="kpi-value astk-numeric">{c.value}<span className="kpi-unit">{unit}</span></div>}
+      ) : <div className={`kpi-value astk-numeric${lossCls}`}>{c.value}<span className="kpi-unit">{unit}</span>{lossTag}</div>}
       <div className="kpi-foot">
         <span className={`kpi-rag-dot rag-${c.rag}`} aria-hidden="true" />
         <span className="kpi-foot-text">{c.foot}</span>

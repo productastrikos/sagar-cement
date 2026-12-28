@@ -7,7 +7,7 @@ import { useStudio } from '../lib/studio';
 import { fmtDay, fmtDateTime } from '../lib/format';
 import { kpisSection, tableSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
-import { PageHeader, Panel, PageState, FilterBar, PlantSelect, StatusChip, DownloadIcon, KV, Empty, usePlantParam } from '../components/ui';
+import { PageHeader, Panel, PageState, FilterBar, PlantSelect, StatusChip, LossChip, DownloadIcon, KV, Empty, usePlantParam } from '../components/ui';
 
 export default function Genealogy() {
   const studio = useStudio();
@@ -60,7 +60,7 @@ export default function Genealogy() {
             <div className="stack">
               {!L ? <Empty title="No batch selected" text="Pick a cement batch on the right." /> : <>
                 <Panel title={`Lineage of ${b.id}`} eyebrow={`${b.grade} · ground ${fmtDay(b.date)} · clinker from ${L.src.name}`}
-                  actions={<StatusChip tone={b.s28 == null ? (b.atRisk ? 'warning' : 'info') : b.bisPass ? 'success' : 'danger'}>{b.s28 == null ? (b.atRisk ? 'At risk' : 'Forecast') : b.bisPass ? 'BIS pass' : 'BIS fail'}</StatusChip>}>
+                  actions={b.s28 != null && !b.bisPass ? <LossChip title="Measured 28-day strength failed BIS: a quality loss">BIS fail</LossChip> : <StatusChip tone={b.s28 == null ? (b.atRisk ? 'warning' : 'info') : 'success'}>{b.s28 == null ? (b.atRisk ? 'At risk' : 'Forecast') : 'BIS pass'}</StatusChip>}>
                   <div className="gen-chain">
                     {nodes.map((n) => (
                       <button key={n.key} type="button" className={`gen-node ${node === n.key ? 'is-selected' : ''} ${n.bad ? 'is-bad' : ''}`} onClick={() => setNode(n.key)} aria-pressed={node === n.key}>
@@ -107,7 +107,7 @@ export default function Genealogy() {
                   <li key={x.id}>
                     <button type="button" className={`row-btn ${x.id === data.selected ? 'is-active' : ''}`} onClick={() => setBatch(x.id)}>
                       <span className="grow"><span className="t mono" style={{ fontSize: 11 }}>{x.id}</span><span className="m" style={{ display: 'block' }}>{x.grade} · {fmtDay(x.date)} · {x.s28 != null ? `${x.s28} MPa` : `${x.p28} MPa forecast`}</span></span>
-                      <StatusChip tone={x.s28 == null ? (x.atRisk ? 'warning' : 'info') : x.bisPass ? 'success' : 'danger'}>{x.s28 == null ? (x.atRisk ? 'risk' : 'open') : x.bisPass ? 'pass' : 'fail'}</StatusChip>
+                      {x.s28 != null && !x.bisPass ? <LossChip title="Failed BIS: a quality loss">fail</LossChip> : <StatusChip tone={x.s28 == null ? (x.atRisk ? 'warning' : 'info') : 'success'}>{x.s28 == null ? (x.atRisk ? 'risk' : 'open') : 'pass'}</StatusChip>}
                     </button>
                   </li>
                 ))}

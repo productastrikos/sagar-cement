@@ -1,0 +1,20 @@
+/* Notify the floor. Theme tokens only. */
+.fa-chips { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0 2px; }
+.fa-panel { display:flex; flex-direction:column; gap:14px; }
+.fa-adv { padding:10px 12px; border-radius:10px; background:var(--app-surface-soft); border:1px solid var(--app-border-soft); font-size:13px; }
+.fa-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px; }
+@media (max-width: 600px) { .fa-grid { grid-template-columns:minmax(0,1fr); } }
+.fa-approvers { padding:8px 10px; border-radius:8px; background:var(--app-surface-soft); border:1px solid var(--app-border-soft); color:var(--app-text-muted); }
+.fa-log-note { padding:0 14px 12px; }
+.fa-table th, .fa-table td { vertical-align:top; }
+.fa-msg { max-width:340px; min-width:220px; white-space:normal; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-size:12.5px; }
+.fa-actions { white-space:nowrap; }
+.fa-detail td { background:var(--app-surface-soft); }
+.fa-detail-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; }
+@media (max-width: 900px) { .fa-detail-grid { grid-template-columns:minmax(0,1fr); } }
+.fa-full { white-space:pre-wrap; font-size:12.5px; }
+.fa-timeline { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:3px; font-size:12px; }
+
+.fa-panel .fb-field { flex:none; min-width:0; }
+.fa-label { font:700 10.5px 'Lexend Deca',sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--app-text-faint); margin-bottom:4px; }
+.fa-table { min-width:1120px; }

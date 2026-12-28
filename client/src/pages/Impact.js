@@ -8,7 +8,7 @@ import { useStudio } from '../lib/studio';
 import { fmtAgo, num } from '../lib/format';
 import { barSection, kpisSection, tableSection, textSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
-import { Callout, PageHeader, Panel, PageState, Stat, StatusChip } from '../components/ui';
+import { Callout, Loss, PageHeader, Panel, PageState, Stat, StatusChip } from '../components/ui';
 import { SimNote, Table } from '../components/factory';
 
 const lakh = (v) => num(v, 1);
@@ -84,7 +84,7 @@ export default function Impact() {
             <Stat label="Found (open + approved)" value={`₹${lakh(data.fleet.totalLakh)} lakh`} sub="per month · simulated / estimated" />
             <Stat label="Actions applied (this session)" value={data.fleet.appliedActions} sub={`on ${data.fleet.appliedEntries} advisor${data.fleet.appliedEntries === 1 ? 'y' : 'ies'} · ₹${lakh(data.fleet.approvedLakh)} lakh/mo applied · simulated / estimated`} />
             <Stat label="Approved (applied)" value={`₹${lakh(data.fleet.approvedLakh)} lakh`} tone="success" sub="per month · simulated / estimated" />
-            <Stat label="Still open" value={`₹${lakh(data.fleet.openLakh)} lakh`} tone="warning" sub="per month · simulated / estimated" />
+            <Stat label="Still open" value={data.fleet.openLakh > 0 ? <Loss title="₹ still at risk each month: found, not yet approved">₹{lakh(data.fleet.openLakh)} lakh</Loss> : `₹${lakh(data.fleet.openLakh)} lakh`} sub="per month · simulated / estimated" />
             <Stat label="Found per tonne of cement" value={`₹${data.fleet.perTFound}`} sub={`₹${data.fleet.perTApproved}/t approved · ${num(data.fleet.cementTpd)} TPD output`} />
           </div>
           {data.oneOff.n > 0 && (
@@ -96,7 +96,7 @@ export default function Impact() {
             <Table rowKey="plant" onRow={(r) => r.plant !== 'FLEET' && navigate(`/advisory?plant=${r.plant}`)}
               cols={[
                 { h: 'Plant', render: (r) => r.plantName },
-                { h: 'Open ₹ lakh', num: true, render: (r) => lakh(r.openLakh) },
+                { h: 'Open ₹ lakh', num: true, render: (r) => (r.openLakh > 0 ? <Loss title="₹ still at risk each month">{lakh(r.openLakh)}</Loss> : lakh(r.openLakh)) },
                 { h: 'Approved ₹ lakh', num: true, render: (r) => lakh(r.approvedLakh) },
                 { h: 'Found ₹ lakh', num: true, render: (r) => lakh(r.totalLakh) },
                 { h: '₹/t found', num: true, render: (r) => r.perTFound },

@@ -19,7 +19,7 @@ router.get('/platform', (req, res) => {
   res.json({
     layers: [
       { key: 'connect', name: 'Connect', text: 'Edge gateways at each plant read lab instruments, DCS, field meters and cameras — read-only, inside the plant network.' },
-      { key: 'collect', name: 'Collect', text: 'Validation, unit normalisation, barcode rules and a dead-letter queue. Disk-backed store-and-forward survives WAN loss.' },
+      { key: 'collect', name: 'Collect', text: 'Validation, unit normalisation, barcode rules and a dead-letter queue. Disk-backed store-and-forward is designed to ride through WAN loss.' },
       { key: 'historize', name: 'Historize', text: 'Time-series and lab facts in an ISA-95 model with mass-weighted material genealogy.' },
       { key: 'analyze', name: 'Analyze', text: 'Residence-time alignment, soft sensors, strength forecasting, MD prediction and merit-order optimisation.' },
       { key: 'visualize', name: 'Visualize', text: 'Fleet, plant and section views; every KPI opens its own trend, forecast and breakdown.' },
@@ -31,7 +31,7 @@ router.get('/platform', (req, res) => {
     models: [
       { name: 'Residence-time aligner', kind: 'Plug-flow + CSTR silo model', use: 'Joins lab results to the process window that made the material', page: '/quality' },
       { name: 'Free-lime soft sensor v1.3', kind: 'Regression on kiln tags, lab-calibrated', use: '1-minute f-CaO between 1–2 h lab results', page: '/prediction' },
-      { name: '28-day strength forecaster v2.0', kind: 'Gradient boosting on chemistry, PSD, early strength', use: 'Forecasts 28-day strength on grinding day', page: '/prediction' },
+      { name: '28-day strength forecaster v2.0', kind: 'Gradient boosting (production design; simulated in this demo) on chemistry, PSD, early strength', use: 'Forecasts 28-day strength on grinding day', page: '/prediction' },
       { name: 'XRF drift detector', kind: 'Cross-belt vs XRF residual + CRM control chart', use: 'Catches calibration drift before it reaches the kiln', page: '/lab' },
       { name: 'Cooler vision model v0.9', kind: 'Edge AI on thermal camera features', use: 'Red-river risk on the grate', page: '/field' },
       { name: '15-min MD predictor', kind: 'Sliding-window projection', use: 'Forecasts contract-demand breaches with ₹ exposure', page: '/power' },

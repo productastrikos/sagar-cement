@@ -47,6 +47,15 @@ const roll = (rows) => ({ n: rows.length, openLakh: round(sum(rows, 'openLakh'),
 const cementT = (pid) => Math.max(1, byKpi['o.output'].live(pid) * DAYS);
 const perT = (lakh, t) => round((lakh * 1e5) / t, 1);
 
+/**
+ * The "still open" ₹ lakh, one plant or all: monthly advisories by default, the one-off predictive-maintenance items with `once = true`.
+ * This is the ONE calculation behind the ledger's "Still open", the bell and header line, the Executive summary and the Advisory page's
+ * "Impact still open" card: an advisory with some actions applied counts only for the part not yet approved (applied ÷ total actions).
+ */
+function openLakh(pid, once = false) {
+  return entries().filter((r) => r.once === once && (!pid || r.plant === pid)).reduce((s, r) => s + r.openLakh, 0);
+}
+
 function ledger() {
   const all = entries();
   const rows = all.filter((r) => !r.once);
@@ -75,4 +84,4 @@ function ledger() {
   return { estimated: NOTE, basis: 'Monthly estimate per advisory · ₹ per tonne uses live cement output (TPD × 30 days)', fleet, plants, engines, domains, oneOff, applied };
 }
 
-module.exports = { ledger, entries };
+module.exports = { ledger, entries, openLakh };

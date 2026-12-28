@@ -9,6 +9,9 @@ const ADV = require('./advisory');
 const CN = require('./connectivity');
 const PW = require('./power');
 const TWIN = require('../twin');
+const FLEET = require('../fleet/sim');
+const FLOOR = require('./floorAlerts');
+const { clearNotifications } = require('./store');
 
 const DEFAULT = { key: 'S1', plant: 'MTP' };
 // The stories the demo opens on — mirrors init() in sim/engine.js.
@@ -37,15 +40,29 @@ function replay(key = DEFAULT.key, plant) {
   };
 }
 
-/** Back to the start state: boot scenarios running, nothing applied, no edge outage, PF / solar back to start values. */
-function reset() {
+let epoch = 0; // counts resets, so a screen can drop its own what-if state when the demo is reset
+
+/**
+ * Back to the start state, ONE reset for every screen: boot scenarios running (unless `stories` is false), nothing applied,
+ * no edge outage, PF / solar back to start values, fleet and supervisor requests back to start, floor alerts cleared,
+ * quarantine and security decisions undone, KPI recommendations un-applied, and an empty bell. The audit log is a record and is kept.
+ * The Director's "Reset demo" calls this with `stories: false` (a blank plant: every scenario cleared).
+ */
+function reset({ stories = true } = {}) {
   SC.active.splice(0, SC.active.length);
   ADV.reset();
   Object.values(CN.conn.gateways).forEach((g) => { g.downUntil = 0; });
+  CN.resetDecisions();
+  require('./security').resetAcks();
+  require('../kpi/insight').resetRecs();
   PW.resetCorrections();
-  for (const [key, plant, line] of BOOT) { const s = SC.start(key, plant, line); s.startedAt -= 60000; s.level = 1; }
+  FLEET.reset();
+  FLOOR.reset(); // floor alerts are demo state too
+  clearNotifications();
+  if (stories) for (const [key, plant, line] of BOOT) { const s = SC.start(key, plant, line); s.startedAt -= 60000; s.level = 1; }
   ADV.build();
-  return { ok: true, scenarios: BOOT.map(([key, plant]) => ({ key, plant })) };
+  epoch += 1;
+  return { ok: true, scenarios: stories ? BOOT.map(([key, plant]) => ({ key, plant })) : [] };
 }
 
-module.exports = { replay, reset, DEFAULT, BOOT };
+module.exports = { replay, reset, DEFAULT, BOOT, epoch: () => epoch };

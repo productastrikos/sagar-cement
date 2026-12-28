@@ -44,6 +44,8 @@ function quarantine(plant, r, at = Date.now()) {
   return q;
 }
 
+const boot = { quarantine: null, counters: null }; // the start state, for Reset demo
+
 function seed() {
   const now = Date.now();
   REASONS.forEach((r, i) => {
@@ -51,6 +53,7 @@ function seed() {
     quarantine(plant, r, now - (i + 1) * 47 * 60 * 1000);
   });
   conn.quarantine[4].status = 'released';
+  boot.quarantine = JSON.parse(JSON.stringify(conn.quarantine)); boot.counters = { quarantinedToday: conn.counters.quarantinedToday, releasedToday: conn.counters.releasedToday };
   [['MTP', 'Blaine 3,420 cm²/g → 342 m²/kg'], ['BYV', 'Strength 412 kg/cm² → 40.4 MPa'], ['GDP', 'GCV 24,700 J/g → 5,900 kcal/kg']]
     .forEach(([plant, text], i) => conn.normalised.push({ at: now - i * 23 * 60000, plant, text }));
 }
@@ -59,7 +62,7 @@ function seed() {
 function wanOutage(plant, seconds = 60) {
   const g = conn.gateways[plant];
   g.downUntil = Date.now() + seconds * 1000; g.uplink = 'down'; g.outages += 1;
-  notify('urgent', `Edge uplink down at ${plant}`, `WAN link to the ${plant} edge gateway dropped. Store-and-forward is buffering locally — no data loss.`, '/connectivity', plant);
+  notify('urgent', `Edge uplink down at ${plant}`, `WAN link to the ${plant} edge gateway dropped. Store-and-forward is buffering locally; records replay when the link returns.`, '/connectivity', plant);
 }
 
 function malformed(plant) {
@@ -70,6 +73,13 @@ function malformed(plant) {
   });
   notify('urgent', `Malformed XRF row quarantined at ${plant}`, `${q.id}: ${q.reason}. Held in the dead-letter queue; nothing reached the quality models.`, '/connectivity', plant);
   return q;
+}
+
+/** Reset demo: release/discard decisions and any malformed rows added since boot are undone. */
+function resetDecisions() {
+  if (!boot.quarantine) return;
+  conn.quarantine.splice(0, conn.quarantine.length, ...JSON.parse(JSON.stringify(boot.quarantine)));
+  Object.assign(conn.counters, boot.counters);
 }
 
 function resolve(id, action) {
@@ -162,4 +172,4 @@ function health(plantId) {
   };
 }
 
-module.exports = { conn, seed, tick, wanOutage, malformed, resolve, health, quarantine };
+module.exports = { conn, seed, tick, wanOutage, malformed, resolve, resetDecisions, health, quarantine };

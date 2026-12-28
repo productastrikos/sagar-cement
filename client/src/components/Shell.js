@@ -4,9 +4,11 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Bell, Box, Building2, MonitorDot, Clapperboard, Cpu, FlaskConical, LayoutDashboard, LogOut, Menu, Moon, Network,
-  IndianRupee, RefreshCw, Sparkles, Sun, UserRound, X, Zap,
+  Briefcase, Check, IndianRupee, Leaf, RefreshCw, Scale, Sparkles, Sun, Truck, UserRound, Users, X, Zap,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { accessOf, canUseDirector, homeOf } from '../lib/access';
+import { useDemoUsers } from '../lib/demoUsers';
 import { useLive } from '../lib/live';
 import { applyTheme, useTheme } from '../lib/theme';
 import { post } from '../lib/api';
@@ -17,26 +19,31 @@ import { PLANT_EVENT } from './ui';
 import { TAB_GROUPS, groupActive } from '../pages/TabbedPage';
 import { useCopilot } from '@astrikos/sia-copilot';
 
-// Nine items under four static section labels. Quality, Energy, Site and Platform each open a tabbed
-// page (see TabbedPage); the item links to the group's first tab and stays highlighted on any of its tabs.
+// Thirteen items under four static section labels (a role sees only its own, see lib/roles.js). Quality, Energy, Site,
+// Fleet and Platform each open a tabbed page (see TabbedPage); the item links to the group's first tab and stays
+// highlighted on any of its tabs. `key` is the item's name in the role config.
 const group = (key, icon, extra) => {
   const g = TAB_GROUPS.find((x) => x.key === key);
   return { group: g, icon, label: g.label, to: g.tabs[0].to, ...extra };
 };
 export const NAV = [
   { section: 'Command', items: [
-    { to: '/', label: 'Multisite overview', icon: LayoutDashboard, end: true },
-    { to: '/command', label: 'Plant command centre', icon: MonitorDot },
-    { to: '/twin', label: 'Digital twin', icon: Box },
+    { key: 'executive', to: '/executive', label: 'Executive summary', icon: Briefcase },
+    { key: 'overview', to: '/', label: 'Multisite overview', icon: LayoutDashboard, end: true },
+    { key: 'benchmark', to: '/benchmark', label: 'Plant benchmark', icon: Scale },
+    { key: 'command', to: '/command', label: 'Plant command centre', icon: MonitorDot },
+    { key: 'twin', to: '/twin', label: 'Digital twin', icon: Box },
   ] },
   { section: 'AI studio', items: [
-    { to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
-    { to: '/impact', label: 'AI impact', icon: IndianRupee },
+    { key: 'advisory', to: '/advisory', label: 'AI advisory', icon: Sparkles, count: 'advisory' },
+    { key: 'impact', to: '/impact', label: 'AI impact', icon: IndianRupee },
   ] },
   { section: 'Operations', items: [
     group('quality', FlaskConical),
     group('energy', Zap),
+    group('sustainability', Leaf),
     group('site', Building2),
+    group('fleet', Truck),
   ] },
   { section: 'System', items: [
     group('platform', Network, { count: 'dlq' }),
@@ -90,8 +97,11 @@ function Notifications() {
 }
 
 function Profile({ onDirector }) {
-  const { user, logout } = useAuth();
+  const { user, logout, login } = useAuth();
   const copilot = useCopilot();
+  const navigate = useNavigate();
+  const people = useDemoUsers(); // null unless the server runs with SHOW_DEMO_LOGINS=true
+  const [switching, setSwitching] = useState(null);
   const [open, setOpen, ref] = usePopover();
   const initials = (user?.fullName || 'U').split(' ').map((w) => w[0]).slice(0, 2).join('');
   return (
@@ -108,8 +118,19 @@ function Profile({ onDirector }) {
           <div className="profile-menu-section">
             <button type="button" className="profile-menu-item" onClick={() => setOpen(false)}><UserRound /> My account &amp; password</button>
             <button type="button" className="profile-menu-item" onClick={() => { setOpen(false); copilot?.play?.('full'); }}><Sparkles /> Guided demo by S!a</button>
-            <button type="button" className="profile-menu-item" onClick={() => { setOpen(false); onDirector(); }}><Clapperboard /> Demo director</button>
+            {canUseDirector(user) && <button type="button" className="profile-menu-item" onClick={() => { setOpen(false); onDirector(); }}><Clapperboard /> Demo director</button>}
           </div>
+          {people && (
+            <div className="profile-menu-section" role="group" aria-label="Switch user">
+              <div className="profile-menu-label"><Users size={12} /> Switch user</div>
+              {people.map((p) => (
+                <button key={p.username} type="button" className="profile-menu-item switch-item" disabled={!!switching || p.username === user?.username} aria-current={p.username === user?.username ? 'true' : undefined}
+                  onClick={async () => { setSwitching(p.username); try { const u = await login(p.username, p.password); setOpen(false); navigate(homeOf(u)); } finally { setSwitching(null); } }}>
+                  {p.username === user?.username ? <Check /> : <UserRound />}<span><b>{p.fullName}</b><span className="faint small"> · {p.roleLabel}</span></span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="profile-menu-section">
             <button type="button" className="profile-menu-item danger" onClick={logout}><LogOut /> Sign out</button>
           </div>
@@ -120,13 +141,16 @@ function Profile({ onDirector }) {
 }
 
 export default function Shell({ children }) {
+  const { user } = useAuth();
+  const access = accessOf(user);
+  const nav = NAV.map((sec) => ({ ...sec, items: sec.items.filter((it) => access.nav.includes(it.key || it.group?.key)) })).filter((sec) => sec.items.length);
   const theme = useTheme();
   const { live, status, refresh } = useLive();
   const loc = useLocation();
   const [sp, setSp] = useSearchParams();
   const [navOpen, setNavOpen] = useState(false);
   const [advOpen, setAdvOpen, advRef] = usePopover();
-  const [director, setDirector] = useState(() => sp.get('director') === '1');
+  const [director, setDirector] = useState(() => sp.get('director') === '1' && canUseDirector(user)); // ?director=1 only for roles that are offered the Director
   const mainRef = useRef(null);
   useEffect(() => { setNavOpen(false); mainRef.current?.scrollTo(0, 0); }, [loc.pathname]);
   const closeDirector = () => { setDirector(false); if (sp.get('director')) { const n = new URLSearchParams(sp); n.delete('director'); setSp(n, { replace: true }); } };
@@ -151,7 +175,7 @@ export default function Shell({ children }) {
     <div className="app-shell">
       <header className="app-header">
         <button type="button" className="icon-btn only-mobile" aria-label="Open navigation" onClick={() => setNavOpen(true)}><Menu size={16} /></button>
-        <NavLink to="/" className="brand-link" aria-label="S!aP ClinkerIQ — multisite overview">
+        <NavLink to={homeOf(user)} className="brand-link" aria-label="S!aP ClinkerIQ — home">
           <span className="astk-lockup">
             <img src="/astrikos-mark.png" alt="" className="lockup-mark" />
             <span className="astk-lockup-rule" />
@@ -164,12 +188,12 @@ export default function Shell({ children }) {
         </NavLink>
         <div className="geo-crumb hide-mobile">India <span>›</span> Sagar Cements Ltd <span>›</span> <strong>{crumbPlant ? PLANT_NAME[crumbPlant] : 'All six plants'}</strong></div>
         <div className="header-spacer" />
-        <div ref={advRef} style={{ position: 'relative' }}>
+        {access.nav.includes('advisory') && <div ref={advRef} style={{ position: 'relative' }}>
           <button type="button" className={`app-advisory-btn ${advOpen ? 'is-on' : ''}`} aria-expanded={advOpen} aria-label={`AI Advisory, ${crit} critical or high`} onClick={() => setAdvOpen((v) => !v)}>
             <Sparkles size={15} /><span className="hide-phone">AI Advisory</span>{crit > 0 && <span className="ai-top-count" title={`${crit} critical or high`}>{crit}<span className="hide-phone"> urgent</span></span>}
           </button>
           {advOpen && <AdvisoryPopover onClose={() => setAdvOpen(false)} />}
-        </div>
+        </div>}
         <button type="button" className={`sync-pill ${status === 'live' ? '' : 'is-bad'}`} onClick={refresh} title="Refresh now">
           {status === 'live' ? <><span className="status-dot is-live" /> Live</> : status === 'offline' ? <><RefreshCw size={12} /> Offline</> : <><RefreshCw size={12} className="spin" /> Reconnecting…</>}
         </button>
@@ -183,7 +207,7 @@ export default function Shell({ children }) {
         {navOpen && <div className="drawer-backdrop" onClick={() => setNavOpen(false)} />}
         <nav className={`app-sidebar ${navOpen ? 'is-open' : ''}`} aria-label="Main navigation">
           {navOpen && <button type="button" className="icon-btn sm drawer-close only-mobile" aria-label="Close navigation" onClick={() => setNavOpen(false)}><X size={14} /></button>}
-          {NAV.map((sec) => (
+          {nav.map((sec) => (
             <div key={sec.section} className="nav-section">
               <div className="nav-section-label">{sec.section}</div>
               <div className="nav-list">
@@ -212,7 +236,7 @@ export default function Shell({ children }) {
         </nav>
         <main className="app-main" ref={mainRef}>{children}</main>
       </div>
-      {director && <DirectorDrawer onClose={closeDirector} />}
+      {director && canUseDirector(user) && <DirectorDrawer onClose={closeDirector} />}
     </div>
   );
 }
