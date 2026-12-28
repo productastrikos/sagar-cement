@@ -11,7 +11,20 @@ const ADV = require('../sim/advisory');
 const SEC = require('../sim/security');
 const FAC = require('../sim/facility');
 const ASSETS = require('../sim/assets');
+const { clamp } = require('../sim/util');
 const AIT = require('./aiTwin');
+const EQ = require('./equipment');
+const TIME = require('./time');
+const RCA = require('./rca');
+const WHATIF = require('./whatif');
+const YARD = require('./yard');
+const EVENTS = require('./events');
+const CN = require('../sim/connectivity');
+const TRUST = require('../sim/trust');
+const YARDSIM = require('../sim/yard');
+const { passports } = require('./passport');
+const RECORD = require('./record');
+const { painView } = require('./painView');
 
 const OVERLAYS = [
   { key: 'health', label: 'Health' }, { key: 'process', label: 'Process' }, { key: 'quality', label: 'Quality' },
@@ -78,7 +91,7 @@ function forecast(now, zAdv) {
   return { rag: now === 'critical' ? 'warning' : 'normal', kpis: [{ id: 'ai.next', label: 'Next 2 h', value: now === 'normal' ? 'No escalation predicted' : 'Holding — no further escalation predicted', unit: '', rag: 'normal' }] };
 }
 
-function view(pid) {
+function core(pid) {
   const site = PLANT_SITE[pid];
   const adv = ADV.list().filter((a) => a.plant === pid && a.status === 'open');
   const sec = SEC.view(pid);
@@ -112,10 +125,11 @@ function view(pid) {
   });
   const int = byId[pid].type === 'integrated';
   const ids = new Set(zones.map((z) => z.id));
+  const clinkerDays = clamp(Number(I.card('y.cover', { plant: pid })?.raw) || 3, 0.5, 30);
   // A belt turns amber/red only where an open AI advisory sits on the zone it feeds — the flow shows where the material story is at risk.
   const advRag = Object.fromEntries(zones.map((z) => [z.id, z.advisories.length ? (z.advisories.some((a) => a.severity === 'critical') ? 'critical' : 'warning') : 'normal']));
   const flow = (int ? AIT.FLOW_INT : AIT.FLOW_GU).filter(([a, b]) => ids.has(a) && ids.has(b))
-    .map(([from, to, material]) => ({ from, to, material, state: advRag[to] }));
+    .map(([from, to, material]) => ({ from, to, material, state: advRag[to], lagMin: RCA.lagMin(from, to, clinkerDays) }));
   const stages = (int ? AIT.STAGES_INT : AIT.STAGES_GU).filter((s) => ids.has(s.zone));
   const models = zones.reduce((n, z) => n + z.ai.length, 0);
   const types = zones.flatMap((z) => z.ai.map((m) => m.type)).reduce((a, t) => ({ ...a, [t]: (a[t] || 0) + 1 }), {});
@@ -127,9 +141,63 @@ function view(pid) {
   return {
     plant: pid, plantName: p.name, type: p.type, story, overlays: OVERLAYS, zones, flow, stages,
     aiSummary: { models, types, open: adv.length, critical: adv.filter((a) => a.severity === 'critical' || a.severity === 'high').length, impactLakhMonth: Math.round(impact * 10) / 10 },
+    yard: YARD.forTwin(pid),
     note: ESTIMATED,
+    ...detail(pid, zones, adv),
   };
 }
+
+/* ── What costs money here, and what the models see (painView.js). The sister
+   plants are read once a minute at most. A fault in these rules must never take
+   the twin down, so the page then simply shows no pain list. ───────────── */
+let fleet = { at: 0, list: [], gov: {} };
+function sisters() {
+  if (Date.now() - fleet.at > 60000) fleet = { at: Date.now(), list: Object.keys(byId).map(core), gov: Object.fromEntries(TRUST.models().filter((m) => m.source === 'twin').map((m) => [m.name, { version: m.version, trained: m.lastRetrain, drift: m.drift }])) };
+  return fleet;
+}
+const painMemo = {};
+function pain(pid, d) {
+  const key = d.incidents.map((i) => `${i.id}${i.actions.filter((a) => a.applied).length}`).join('|'); const hit = painMemo[pid];
+  if (hit && hit.key === key && Date.now() - hit.at < 15000) return hit.out;
+  let out = null;
+  try {
+    const f = sisters();
+    out = painView(d, f.list.map((x) => (x.plant === pid ? d : x)), { gov: f.gov, record: RECORD.of(pid), links: CN.conn.list.filter((c) => c.plant === pid), detentionLakh: YARDSIM.view(pid).detentionLakh });
+  } catch (err) { console.error('Pain view failed', err); }
+  painMemo[pid] = { key, at: Date.now(), out };
+  return out;
+}
+/** The twin response of one plant. pain is worked out only when somebody reads it: the assistant and the self-test do not. */
+function view(pid) { const d = core(pid); return { ...d, get pain() { return pain(pid, d); }, get passport() { try { return passports(pid); } catch (err) { console.error('Passport failed', err); return []; } } }; }
+
+/* ── Detail for the twin page: equipment tree, time machine, causal chains and
+   the what-if starting point. Rebuilt at most every 4 s per plant, because the
+   command page and S!a read view() too. ────────────────────────────────── */
+const memo = {};
+function detail(pid, zones, adv) {
+  const key = adv.map((a) => `${a.id}${a.actions?.filter((x) => x.applied).length || 0}`).join('|');
+  const hit = memo[pid];
+  if (hit && hit.key === key && Date.now() - hit.at < 4000) return hit.out;
+  const zoneIds = zones.map((z) => z.id);
+  const equipment = EQ.list(pid);
+  const zoneKpis = Object.fromEntries(zones.map((z) => [z.id, Object.fromEntries(Object.entries(ZONE_KPIS[z.id] || {}).map(([o, l]) => [o, l.filter((id) => applies(id, pid))]))]));
+  const kpiIds = [...new Set([...Object.values(zoneKpis).flatMap((o) => Object.values(o).flat()), ...HEADLINE.filter((id) => applies(id, pid)), ...equipment.flatMap((e) => e.comps.flatMap((c) => c.signals.map((s) => s.kpi).filter(Boolean)))])];
+  const out = {
+    equipment, paths: EQ.PATHS, zoneKpis, time: TIME.build(pid, kpiIds), kpiMeta: TIME.meta(kpiIds), headline: HEADLINE.filter((id) => applies(id, pid)), whatif: WHATIF.baseline(pid), events: EVENTS.build(pid, adv, zoneIds),
+    incidents: adv.map((a) => {
+      const zs = (ADV_ZONES[a.key] || []).filter((z) => zoneIds.includes(z) && (!a.zone || a.zone === z));
+      return {
+        id: a.id, key: a.key, title: a.short || a.title, full: a.title, severity: a.severity, confidence: a.confidence, engine: a.engine, cause: a.cause || null, line: a.line || null, assetId: a.assetId || null,
+        impactLakh: a.impactLakh || 0, route: a.route, since: a.createdAt, zones: zs, evidence: a.evidence || [], actions: (a.actions || []).map((x) => ({ id: x.id, role: x.role, text: x.text, applied: !!x.applied })),
+        chain: RCA.chainFor(a, zoneIds, ASSETS.byAssetId(a.assetId)),
+      };
+    }),
+  };
+  memo[pid] = { key, at: Date.now(), out };
+  return out;
+}
+/** KPIs always on the twin's headline strip. */
+const HEADLINE = ['p.clinker', 'o.output', 'e.shc', 'e.sec', 'q.fcaoInSpec', 'q.p28Risk', 'e.tsr', 'e.co2', 'm.assetHealth'];
 
 /** Command-centre domain tiles: one headline per domain with its worst band. */
 const DOMAINS = [

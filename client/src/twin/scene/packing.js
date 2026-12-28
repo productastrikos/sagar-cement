@@ -1,0 +1,93 @@
+// Packing plant: rotary packers, belts, and the lorry bays in front. Every bag is
+// the one bag model of bags.js. Bags on the spouts swell as they fill, the belts
+// carry them out, and the loader lays them where the lorry in the bay needs the
+// next one: `eq.bays` is kept up to date by scene/trucks.js from the simulation.
+import * as THREE from 'three';
+import { elevator, bagHouse, duct, fan, frame, lamp, panel, stairTower } from './parts';
+import { glazing } from './machines';
+import { Bags, bagMatrix, brick } from './bags';
+
+const TAU = Math.PI * 2; const FINE = { fine: 1 }; const mx = new THREE.Matrix4(); const RAIL = 6.9; const PIV = 6.35;
+/** Bag hanging on a spout: length upright, face outwards. */
+const hung = (m, a, r, y) => m.makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), new THREE.Vector3(-Math.sin(a), 0, Math.cos(a))).setPosition(Math.cos(a) * r, y, Math.sin(a) * r);
+
+/* ── Rotary packer or loader floor ─────────────────────────────────────── */
+export function packer(K, eq, S = {}) {
+  const { n, w, d, h } = eq.dims; const C = S.c || 'clad'; const X = (i) => (n > 1 ? (i / (n - 1) - 0.5) * (w - 18) : 0); const top = h + 0.5; const D = d / 2; const bays = eq.bays || Array.from({ length: n }, (_, i) => ({ x: X(i), id: `BAY-${i + 1}`, bulk: i === n - 1 && n > 1, to: new THREE.Vector3() }));
+  K.part('body').box(w + 6, 0.35, d + 24, 0, 0, 8, 'concreteDark').box(w, 0.4, d - 0.6, 0, 7.9, 0, 'concrete', { inner: 1 }); const nb = Math.round(w / 7); for (let i = 0; i <= nb; i++) { const x = -w / 2 + (i * w) / nb; for (const z of [-D, D]) if (z < 0 || !bays.some((b) => Math.abs(b.x - x) < 2.2)) K.sec([x, 0.3, z], [x, top, z], 0.5, 'steelDark').box(1.2, 0.6, 1.2, x, 0, z, 'concrete'); K.sec([x, 8.2, D], [x, 8.2, -D], 0.5, 'steelDark', { inner: 1 }); if (i < nb && i % 2 === 0) K.beam([x, 0.8, -D - 0.1], [x + w / nb, 7.6, -D - 0.1], 0.16, 'steelDark'); }
+  K.box(w, 1.2, 0.3, 0, 0.3, -D, 'concrete').box(w, h - 1.2, 0.12, 0, 1.5, -D, C).box(0.12, h, d, -w / 2, 0.5, 0, C).box(0.12, h, d, w / 2, 0.5, 0, C).box(w, h - 10.4, 0.12, 0, 10.9, D, C).box(w + 0.2, 1, 0.16, 0, 16.4, D + 0.03, [196, 0.12, 0.62], { r: 0.4, s: 'corr' }).box(w + 0.3, 0.3, 0.3, 0, 8.3, D + 0.1, 'steelDark'); glazing(K, nb, 2.6, 1.6, -w / 2 + w / nb / 2, 12.2, D + 0.1, w / nb, 4);
+  { // The wall above the bays, with a hole for each belt.
+    const cut = bays.filter((b) => !b.bulk).map((b) => [b.x - 0.95, b.x + 0.95]).sort((a, b) => a[0] - b[0]); let x = -w / 2; for (const [a, b] of [...cut, [w / 2, w / 2]]) { if (a - x > 0.05) K.box(a - x, 2.4, 0.12, (a + x) / 2, 8.5, D, C); x = b; } for (const [a, b] of cut) { K.box(b - a, 0.7, 0.12, (a + b) / 2, 10.2, D, C).box(b - a + 0.3, 0.14, 0.34, (a + b) / 2, 10.16, D, 'steelDark'); for (const q of [a, b]) K.box(0.14, 1.8, 0.34, q, 8.44, D, 'steelDark'); for (let i = 0; i < 9; i++) K.box(0.19, 0.7, 0.012, a + 0.12 + i * 0.207, 9.5, D + 0.1, 'rubber', { bev: 0, rx: 0.05 * ((i * 5) % 3) }); }
+  }
+  { const rise = 1.6; const s = Math.hypot(D + 0.6, rise); const a = Math.atan2(rise, D); for (const q of [-1, 1]) K.at(0, top + rise / 2, (q * d) / 4, 0, () => K.box(w + 1.4, 0.12, s, 0, 0, 0, 'roof'), q * a); for (const q of [-1, 1]) K.ext([[-D, 0], [D, 0], [0, rise]], 0.1, (q * w) / 2, top, 0, 'x', C); for (let i = 0; i < 5; i++) K.cyl(0.55, 0.65, 0.6, -w * 0.42 + i * w * 0.21, top + 1.2, d * 0.18, 'zinc').ball(0.75, -w * 0.42 + i * w * 0.21, top + 2.1, d * 0.18, 'zinc', { seg: 18 }); }
+  // Penthouse with the bucket-elevator heads.
+  K.box(w * 0.4, 7, d * 0.42, -w * 0.24, top + 1, -4.6, C).box(w * 0.42, 0.14, d * 0.46, -w * 0.24, top + 8, -4.6, 'roof', { rz: 0.012 }); glazing(K, 5, 1.8, 1.4, -w * 0.39, top + 4, d * 0.21 - 4.5, w * 0.075, 3); elevator(K, -w * 0.42, -D - 1.4, top + 9.4, 2, 1.3); K.beam([-w * 0.42, top + 9, -D - 1.4], [-w * 0.36, top + 7.4, -4.6 - d * 0.17], 1, 'casing'); for (const x of [-w * 0.18, w * 0.24]) for (const y of [18, 19.1]) K.box(13.4, 0.07, 0.07, x, y, D + 0.28, 'steelDark'); K.sign('PACKING PLANT', 14, 1.7, -w * 0.18, 17.8, D + 0.36, { fg: 'motor' }); K.sign('SAGAR CEMENTS', 13, 1.5, w * 0.24, 17.9, D + 0.36, { fg: 'red' }); stairTower(K, w / 2 + 3.4, -d * 0.2, 5.4, [8.2, 14, top]); for (const b of bays) lamp(K, b.x + 3.2, 7.6, D + 0.2);
+
+  /* Rotary packers: bin, carousel of spouts with their bags, discharge belt. */
+  const spin = []; K.part('packers', [0, 18, 0]);
+  for (let i = 0; i < n; i++) {
+    const id = `p${i}`; const o = { sub: id, inner: 1 }; K.sub(id, X(i), 8.4, -2); K.turn([[0.5, 3], [2.3, 3.2], [2.6, 3.8], [2.6, 5.6], [2.3, 6], [0, 6.1]], 0, 0, 0, 'guard', { ...o, seg: 40 }).cyl(0.42, 0.42, 6.2, 0, 0, 0, 'cast', o).band(2.2, 0.5, 0.2, 0, 1.2, 0, 'steelDark', o);
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; const [c, s] = [Math.cos(a), Math.sin(a)]; K.box(0.34, 1.9, 0.42, c * 2.45, 1.3, s * 2.45, 'zinc', { ...o, ry: -a }).box(0.42, 0.1, 0.1, c * 2.78, 2.46, s * 2.78, 'polished', { ...o, ry: -a }).box(0.34, 0.03, 0.5, c * 2.92, 1.6, s * 2.92, 'steel', { ...o, ry: -a }).box(0.05, 0.36, 0.06, c * 2.68, 1.4, s * 2.68, 'steel', { ...o, ry: -a }).box(0.02, 0.2, 0.16, c * 2.64, 2.9, s * 2.64, [150, 0.6, 0.5], { ...o, ry: -a, m: 'glow' }); }
+    const B = new Bags(12, { hero: 6, close: 12, shadow: false }); K.mesh(B.group, { sub: id, inner: 1 }); spin.push(B);
+    K.funnel(1.4, 1.4, 5, 5, 3.4, X(i), 15, -2, 'casing', { s: 'plate', inner: 1 }).box(1.3, 0.5, d * 0.34, X(i), 9.4, 5.6, 'grey', { inner: 1 }).box(1.1, 0.06, d * 0.34, X(i), 9.9, 5.6, 'rubber', { inner: 1 }); panel(K, X(i) + 4, 8.4, 2, 0, 1.4, 1.4);
+  }
+  /* Packing floor: the collecting belt, pallets of bags, spare pallets, empty bags at the applicator, walkway lines. */
+  const L = w - 8; const stock = new Bags(n * 6 * 45 + 120, { hero: 12, close: 90 }); let sn = 0; const floor = new Bags(Math.ceil(L / 1.05) + n * 9 + 4, { hero: 8, close: 40, shadow: false }); K.mesh(stock.group, { inner: 1 }); K.mesh(floor.group, { inner: 1 });
+  K.with({ inner: 1 }, () => {
+    K.box(L, 0.42, 1.2, 0, 8.7, 9.2, 'grey').box(L, 0.06, 1, 0, 9.14, 9.2, 'rubber'); for (let i = 0; i < Math.floor(L / 3); i++) for (const s of [-1, 1]) K.box(0.12, 0.8, 0.12, -L / 2 + 1 + i * 3, 8.3, 9.2 + s * 0.5, 'steelDark');
+    const pallet = (x, z, k, ry, g) => { K.at(x, 8.3, z, ry, () => { for (let i = 0; i < 7; i++) K.box(0.13, 0.026, 1.16, -0.66 + i * 0.22, 0.13, 0, 'wood', { k: 0.8 + ((i * 5) % 4) * 0.1 }); for (const q of [-0.5, 0, 0.5]) K.box(1.46, 0.1, 0.1, 0, 0.026, q, 'wood').box(1.46, 0.02, 0.1, 0, 0, q, 'wood'); }); brick(1.46, 1.0, k, `pal${x}${z}`).forEach(([a, y, b, r, p, q]) => { const c = Math.cos(ry); const s = Math.sin(ry); const lx = a + 0.73; stock.put(sn, bagMatrix(mx, x + lx * c + b * s, 8.456 + y, z - lx * s + b * c, ry + r, p, q), (sn * 0.618) % 1, g, 0.3 + ((sn * 0.37) % 0.5), 1); sn++; }); };
+    for (let i = 0; i < n; i++) {
+      const x = X(i); for (let k = 0; k < 6; k++) pallet(x + 5.4 + (k % 3) * 1.8, -8 + Math.floor(k / 3) * 1.9, 24 + ((k * 7 + i * 5) % 4) * 5, (k % 2) * 0.05 - 0.02, (i + (k > 2 ? 2 : 1)) % 4); for (let k = 0; k < 4; k++) K.box(1.46, 0.13, 1.16, x + 11.4, 8.3 + k * 0.14, -7.6, 'wood', { ry: k * 0.03 });
+      K.box(1.6, 1.2, 0.9, x - 4, 8.3, -6.4, 'motor', { s: 'panel' }); for (let k = 0; k < 26; k++) { stock.put(sn, bagMatrix(mx, x - 4 + ((k * 7) % 5) * 0.004, 9.51 + k * 0.012, -6.4 + ((k * 11) % 7) * 0.003, 0.01 * ((k % 5) - 2)), (sn * 0.618) % 1, i % 4, 0.05, 0.08); sn++; } panel(K, x + 3.6, 8.3, 1.6, -0.6); for (const q of [-4.6, 4.6]) K.box(0.1, 0.015, 15, x + q, 8.31, -1, 'guard'); K.box(9.2, 0.015, 0.1, x, 8.31, 6.6, 'guard'); lamp(K, x, 14, -D + 0.4);
+    }
+  });
+
+  /* Lorry loaders. Bags: a belt over the lorry with a travelling carriage and a telescopic chute. Bulk: a dust-tight spout. */
+  K.part('loader', [0, 0, 16]); const run = new Bags(bays.length * 34, { hero: 12, close: 70, shadow: false }); K.mesh(run.group, {}); const reach = D + 13.2;
+  bays.forEach((b, i) => {
+    const { x } = b; b.z = D + 6; b.y = 3.4; b.pit = 1; b.len = 4; b.down = 0;
+    for (const s of [-1, 1]) { K.box(0.4, 0.26, 7.6, x + s * 1.95, 0.35, D + 4.7, 'guard', { bev: 0.05 }).box(0.34, 0.9, 0.34, x + s * 1.95, 0.35, D + 8.8, 'guard'); for (let k = 0; k < 4; k++) K.box(0.36, 0.2, 0.36, x + s * 1.95, 0.5 + k * 0.2 - 0.12, D + 8.8, k % 2 ? 'black' : 'guard', { bev: 0 }); } K.box(3, 0.5, 0.35, x, 0.5, D + 0.32, 'rubber', { bev: 0.05 }).box(3.4, 1, 0.2, x, 0.3, D + 0.12, 'concrete'); K.sign(b.bulk ? `BULK ${b.id}` : `BAY ${b.id}`, 2.6, 0.5, x - 3, 7.3, D + 0.36, { bg: 'motor' });
+    K.box(0.5, 0.9, 0.2, x + 2.9, 5.4, D + 0.3, 'black').lie(0.14, 0.03, x + 2.9, 6.06, D + 0.42, [4, 0.8, 0.4], { axis: 'z', m: 'glow', k: 0.5 }).lie(0.14, 0.03, x + 2.9, 5.66, D + 0.42, [140, 0.7, 0.42], { axis: 'z', m: 'glow' });
+    if (b.bulk) {
+      frame(K, 5.6, 8, 5.4, x, D + 6.3, [6.6], { s: 0.32, nx: 1, nz: 1 }); K.box(1.6, 1.3, 1.6, x + 0.16, 6.9, D + 6.3, 'casing', { s: 'plate' }).pipe([[x + 0.16, 8.2, D + 6.3], [x + 0.16, 9.6, D + 5.4], [x + 0.16, 10.4, D - 0.4]], 0.34, 'zinc', { bend: 1 }).box(0.7, 0.5, 0.5, x + 1.3, 7.3, D + 6.3, 'motor'); K.sign('BULK LOADING', 3, 0.5, x, 6.9, D + 9.12, { bg: 'motor' });
+      const id = `spo${i}`; const o = { sub: id }; K.sub(id, x + 0.16, 5.55, D + 6.3); K.cyl(0.4, 0.4, 0.16, 0, -0.1, 0, 'zinc', o).turn([[0.2, 0], [0.46, 0.34], [0.46, 0.44], [0.2, 0.44]].map(([r, y]) => [r, -0.5 + y]), 0, 0, 0, 'cast', { ...o, seg: 30 }).turn([[0.34, 0.02], [0.47, 0.02], [0.47, 0.1], [0.34, 0.1]], 0, -0.6, 0, 'rubber', { ...o, seg: 30 }); K.sub(`bel${i}`, x + 0.16, 6.9, D + 6.3); for (let k = 0; k < 12; k++) K.turn([[0.31, 0], [0.4, 0.045], [0.31, 0.09]], 0, -0.09 - k * 0.09, 0, 'rubber', { sub: `bel${i}`, seg: 28, k: 1.4 }); for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; K.rod([Math.cos(a) * 0.46, 0, Math.sin(a) * 0.46], [Math.cos(a) * 0.46, 1.4, Math.sin(a) * 0.46], 0.012, 'steel', { sub: id }); } return;
+    }
+    // Inclined belt through the wall, then level over the lorry between two girders on portal legs.
+    const belt = (a, q) => K.between(a, q, (l) => { K.box(l, 0.03, 0.72, l / 2, 0, 0, 'rubber').box(l, 0.02, 0.72, l / 2, -0.3, 0, 'rubber'); for (const s of [-1, 1]) { K.sec([0, -0.12, s * 0.48], [l, -0.12, s * 0.48], 0.24, 'guard', { kind: 'c' }).box(l, 0.16, 0.02, l / 2, 0.06, s * 0.44, 'zinc'); } for (let k = 0.2; k < l; k += 0.42) K.lie(0.045, 0.84, k, -0.06, 0, 'zinc', { axis: 'z', seg: 10, ...FINE }); K.lie(0.14, 0.8, 0, -0.14, 0, 'cast', { axis: 'z', seg: 18 }).lie(0.14, 0.8, l, -0.14, 0, 'cast', { axis: 'z', seg: 18 }); });
+    belt([x, 9.3, 9.2 + 0.6], [x, RAIL + 0.12, D + 1.4]); belt([x, RAIL, D + 1.2], [x, RAIL, reach]); for (const s of [-1, 1]) { K.sec([x + s * 1.02, RAIL - 0.42, D + 0.2], [x + s * 1.02, RAIL - 0.42, reach], 0.3, 'motor').rod([x + s * 1.3, RAIL + 0.7, D + 0.6], [x + s * 1.3, RAIL + 0.7, reach], 0.025, 'rail'); for (let k = 0; k < 7; k++) K.rod([x + s * 1.3, RAIL - 0.3, D + 0.8 + k * 2.05], [x + s * 1.3, RAIL + 0.7, D + 0.8 + k * 2.05], 0.022, 'rail', { seg: 6 }); }
+    for (const z of [D + 1, D + 9.4]) { for (const s of [-1, 1]) K.sec([x + s * 2.75, 0.3, z], [x + s * 2.75, RAIL + 1.2, z], 0.3, 'motor').box(0.7, 0.35, 0.7, x + s * 2.75, 0.2, z, 'concrete').beam([x + s * 2.75, RAIL - 0.5, z], [x + s * 1.7, RAIL + 1, z], 0.12, 'motor'); K.sec([x - 2.9, RAIL + 1.2, z], [x + 2.9, RAIL + 1.2, z], 0.34, 'motor'); for (const s of [-1, 1]) K.rod([x + s * 1.02, RAIL - 0.3, z], [x + s * 1.02, RAIL + 1.1, z], 0.05, 'steel'); }
+    const car = `car${i}`; const c = { sub: car }; K.sub(car, x, PIV, D); for (const s of [-1, 1]) { K.box(0.1, 0.5, 1.9, s * 1.22, -0.1, -0.2, 'guard', c).box(0.2, 0.1, 1.7, s * 1.02, -0.02, -0.2, 'guard', c); for (const z of [-0.9, 0.5]) K.lie(0.1, 0.09, s * 1.08, 0.36, z, 'cast', { ...c, axis: 'x', seg: 18 }); } K.box(2.5, 0.12, 0.2, 0, -0.16, -1.05, 'guard', c).box(2.5, 0.12, 0.2, 0, -0.16, 0.66, 'guard', c).box(0.5, 0.34, 0.34, 0.75, -0.42, -0.8, 'motor', c).lie(0.16, 0.42, 0.3, -0.26, -0.8, 'cast', { ...c, axis: 'x', seg: 16 });
+    // Carriage platform with the operator's box.
+    K.box(1.1, 0.05, 1.7, 1.85, -0.5, -0.2, 'grating', { ...c, m: 'grate' }).box(0.5, 0.75, 0.3, 1.95, -0.45, -0.85, 'white', c).box(0.36, 0.2, 0.02, 1.95, 0.02, -0.69, [190, 0.5, 0.4], { ...c, m: 'glow' }); for (const [a, q] of [[1.32, -1.02], [2.38, -1.02], [2.38, 0.62], [1.32, 0.62]]) K.rod([a, -0.5, q], [a, 0.55, q], 0.022, 'rail', c); K.pipe([[1.32, 0.55, 0.62], [2.38, 0.55, 0.62], [2.38, 0.55, -1.02], [1.32, 0.55, -1.02]], 0.022, 'rail', { ...c, bend: 0.1, seg: 6 });
+    for (const [id, l, wd, y] of [[`chu${i}`, 3, 0.62, 0], [`tel${i}`, 3, 0.54, 0.045]]) { const o = { sub: id }; K.sub(id, x, PIV, D); K.box(wd, 0.025, l, 0, y, l / 2, id[0] === 'c' ? 'zinc' : 'polished', o); for (const s of [-1, 1]) K.box(0.03, 0.26, l, s * wd * 0.5, y, l / 2, id[0] === 'c' ? 'guard' : 'zinc', o); for (let z = 0.25; z < l; z += 0.55) K.box(wd + 0.08, 0.05, 0.06, 0, y - 0.05, z, 'steelDark', o); if (id[0] === 't') K.box(wd + 0.02, 0.02, 0.3, 0, y - 0.04, l + 0.1, 'rubber', { ...o, rx: 0.35 }); }
+    K.box(2.6, 0.1, 0.1, x, PIV - 0.05, D + 0.02, 'motor');
+  });
+  K.box(w, 0.12, 5, 0, 8.4, D + 2.6, 'roof', { rx: 0.08 }); K.part('dust', [0, 8, -14]); bagHouse(K, w * 0.32, -D - 7, 9, 7.4, 5.4, { tag: 'PACKER 1 FILTER' }); bagHouse(K, -w * 0.22, -D - 7, 9, 7.4, 5.4, { tag: 'PACKER 2 FILTER' }); for (const x of [w * 0.32, -w * 0.22]) { duct(K, [[x, 13, -D + 0.2], [x, 13, -D - 2], [x, 8, -D - 3.4]], 0.6, 'grey', { bend: 1.2 }); fan(K, x + 7.4, 2, -D - 7, 0.95, 0, {}); }
+
+  /* What moves. */
+  const clamp = THREE.MathUtils.clamp; let clock = 0; const damp = THREE.MathUtils.damp; const grade = (i) => bays.find((b) => !b.bulk && b.grade != null && b.x * (i ? 1 : -1) >= 0)?.grade ?? i;
+  /** Places on the way from the hall to the lorry, `s` metres from the inner end of the bay's belt. */
+  const way = (b, s, seed) => {
+    const z0 = 9.8; const a = Math.hypot(D + 1.4 - z0, 9.3 - RAIL - 0.12); const e = b.z - (D + 1.4); const j = (seed - 0.5) * 0.08; const yaw = (seed * 7 % 1 - 0.5) * 0.2; const lie = 0.083; if (s < a) { const f = s / a; return [b.x + j, 9.3 + (RAIL + 0.12 - 9.3) * f + lie, z0 + (D + 1.4 - z0) * f, yaw, Math.asin((9.3 - RAIL - 0.12) / a)]; } s -= a; if (s < e) return [b.x + j, RAIL + 0.015 + lie, D + 1.4 + s, yaw, 0]; s -= Math.max(0, e); const l = b.len + 0.35; if (s < l) { const p = Math.min(b.pit, s * 1.6); return [b.x + j, PIV + 0.13 - s * Math.sin(b.pit) + lie * 0.6 + (s < 0.5 ? (0.5 - s) * 0.9 : 0), b.z + s * Math.cos(b.pit), yaw, p]; } return null;
+  };
+  const move = (dt, st, mo) => {
+    const subs = K.built.parts.loader.subs; const go = mo && !st.stopped; let k = 0; clock += go ? dt : 0;
+    bays.forEach((b, i) => {
+      if (b.bulk) { b.down = damp(b.down, b.here ? 1 : 0, 1.6, dt); const y = 5.55 - b.down * 1.08; const s = subs[`spo${i}`]; if (s) { s.position.y = y - 5.55; subs[`bel${i}`].scale.y = Math.max(0.3, (6.9 - y) / 1.1); } return; }
+      const t = b.on ? b.to : null; const tz = t ? t.z : b.here ? D + 3 : D + 7; const ty = (t ? t.y : 4.1) + 0.42; const cz = clamp(tz - 3.1, D + 1.5, reach - 1); b.z = damp(b.z, cz, 2.4, dt || 1); const dz = Math.max(0.15, tz - b.z - 0.2); const dy = PIV - Math.min(PIV - 1.2, ty); b.pit = damp(b.pit, Math.atan2(dy, dz), 3, dt || 1); b.len = damp(b.len, clamp(Math.hypot(dy, dz) - 0.25, 3.05, 5.7), 3, dt || 1);
+      const car = subs[`car${i}`]; if (!car) return; car.position.z = b.z - D; for (const q of ['chu', 'tel']) { const s = subs[`${q}${i}`]; const e = q === 'tel' ? b.len - 3 : 0; s.rotation.x = b.pit; s.position.set(0, -Math.sin(b.pit) * e, b.z - D + Math.cos(b.pit) * e); }
+      // The stream thins out and stops when the lorry is full, and starts again from the hall.
+      b.flow = b.flow || []; const F = b.flow; if (go) { for (const q of F) q.s += dt * (q.s > b.long ? 3.2 : 2.7); if (b.on && (!F.length || F[F.length - 1].s > 0.92)) F.push({ s: 0, seed: (clock * 0.7919 + i * 0.37) % 1 }); if (!b.on && F.length && F[F.length - 1].s < 6) { while (F.length && F[F.length - 1].s < 1) F.pop(); } } b.long = Math.hypot(D - 8.4, 2.3) + b.z - D - 1.4;
+      // A page that opens on a lorry half loaded shows a belt already carrying bags.
+      if (b.on && !b.was) { F.length = 0; for (let s = b.long + b.len; s > 0; s -= 0.96) F.push({ s, seed: (s * 0.417 + i * 0.3) % 1 }); } b.was = b.on;
+      while (F.length && !way(b, F[0].s, F[0].seed)) F.shift(); for (const q of F) { if (k >= run.max) break; const p = way(b, q.s, q.seed); if (p) run.put(k++, mx.makeBasis(new THREE.Vector3(Math.sin(p[3]), -Math.sin(p[4]) * Math.cos(p[3]), Math.cos(p[4]) * Math.cos(p[3])), new THREE.Vector3(0, Math.cos(p[4]), Math.sin(p[4])), new THREE.Vector3(-Math.cos(p[3]), 0, Math.sin(p[3]))).setPosition(p[0], p[1], p[2]), q.seed, b.grade || 0, 0.25 + q.seed * 0.4, 0.97); }
+    });
+    run.n = k; run.dirty = true;
+  };
+  const inside = (dt, st, mo) => {
+    const go = mo && !st.stopped; for (let i = 0; i < n; i++) { const r = K.built.parts.packers.subs[`p${i}`]; if (go) r.rotation.y += dt * 0.7; const g = grade(i); for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; const f = ((((a - r.rotation.y) / TAU - 0.25) % 1) + 1) % 1; const on = f < 0.06 || f > 0.97 ? 0 : 1; const full = 0.2 + 0.8 * Math.min(1, f / 0.8); hung(mx, a, 2.88 + 0.03 * full, 2.03); if (!on) mx.makeScale(0, 0, 0); spin[i].put(k, mx, (k * 0.618 + i * 0.3) % 1, g, 0.2 + 0.4 * f, full); } }
+    let k = 0; const s = clock * 1.1; for (let i = 0; i < n; i++) for (let q = 0; q < 8; q++) { const z = 1.4 + ((q * 1.05 + s) % 8.4) * ((d * 0.34 - 0.6) / 8.4); floor.put(k, bagMatrix(mx, X(i) + 0.02 * Math.sin(q * 5), 10.04, Math.min(z, 5.6 + d * 0.17 - 0.3), Math.PI / 2 + 0.06 * Math.sin(q * 3), 0, 0), (q * 0.37 + i * 0.2) % 1, grade(i), 0.35, 1); k++; }
+    const N = Math.floor(L / 1.1); for (let i = 0; i < N; i++) { const x = -L / 2 + 0.4 + ((i * 1.1 + s * 1.2) % (N * 1.1)); floor.put(k, bagMatrix(mx, x, 9.275, 9.2 + 0.03 * Math.sin(i * 7), 0.08 * Math.sin(i * 11), 0, 0), (i * 0.618) % 1, grade(x > 0 ? 1 : 0), 0.4, 1); k++; } floor.n = k;
+  };
+  stock.dirty = true; return { top: h + 14, view: { dir: [0.35, 0.42, 1], fit: w * 0.55 }, cutZ: D + 22, openTop: 11.6, anchors: { packers: [X(0), 14, -1], loader: [bays[0].x, 7.6, D + 6], dust: [w * 0.32, 14, -D - 7] }, tick: (dt, t, st, mo, camera) => { move(dt, st, mo); const open = stock.group.visible; if (open) inside(dt, st, mo); if (!camera) return; run.look(camera); if (open) { for (const s of spin) s.look(camera); floor.look(camera); stock.look(camera); } } };
+}
