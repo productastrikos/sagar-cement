@@ -243,8 +243,28 @@ function ruleAdvisories() {
   return out;
 }
 
+/**
+ * Open advisories first, then by score. Scores that are within RANK_BAND of the highest score in their group are treated as level,
+ * because they move with live signals (the power-factor loss follows the tariff slot and the power factor every tick) and would
+ * otherwise swap places on every tick, in the list, the header and the reset fingerprint. A level group is ordered by what does not
+ * move: severity, then model confidence, then the advisory id. A clear gap in score still ranks as before.
+ */
+const RANK_BAND = 0.5;
+function rankStable(items) {
+  const out = [];
+  for (const open of [true, false]) {
+    const rows = items.filter((a) => (a.status === 'open') === open).sort((x, y) => y.score - x.score);
+    for (let i = 0; i < rows.length;) {
+      let j = i + 1; while (j < rows.length && rows[i].score - rows[j].score < RANK_BAND) j += 1;
+      out.push(...rows.slice(i, j).sort((x, y) => SEV_W[y.severity] - SEV_W[x.severity] || y.confidence - x.confidence || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)));
+      i = j;
+    }
+  }
+  return out;
+}
+
 function build() {
-  const list = [...scenarioAdvisories(), ...ruleAdvisories()].map((a) => {
+  const scored = [...scenarioAdvisories(), ...ruleAdvisories()].map((a) => {
     const dec = decisions[a.id] || {};
     const actions = a.actions.map((x, i) => ({ id: x.id || `${a.id}-a${i}`, idx: i, ...x, applied: x.applied || !!dec.applied?.has(i) }));
     const allApplied = actions.every((x) => x.applied);
@@ -259,6 +279,7 @@ function build() {
       ],
     };
   }).sort((x, y) => (x.status === 'open' ? 0 : 1) - (y.status === 'open' ? 0 : 1) || y.score - x.score);
+  const list = rankStable(scored);
   cache = list;
   builtAt = Date.now();
   return list;
