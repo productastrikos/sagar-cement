@@ -10,7 +10,7 @@ import { say } from '../model/say';
 import { num, signed, stamp } from '../model/signals';
 
 const u = (x) => (x.kind === 'pct' ? '%' : x.unit);
-function Slider({ x, v, set, locked, lock, target }) {
+export function Slider({ x, v, set, locked, lock, target }) {
   const p = ((v - x.min) / (x.max - x.min || 1)) * 100; const z = ((0 - x.min) / (x.max - x.min || 1)) * 100;
   if (x.kind === 'sw') return <div className={`dt-lever ${v ? 'is-on' : ''}`}><div className="dt-lh"><span className="grow">{x.label}</span><Toggle on={!!v} onChange={(on) => set(on ? 1 : 0)} label={x.label} /></div></div>;
   return (

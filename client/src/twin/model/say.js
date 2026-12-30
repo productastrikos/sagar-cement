@@ -7,8 +7,8 @@ const WORDS = {
   feed: ['kiln feed', 'feed'], bzt: ['burning zone', 'burning-zone', 'bzt', 'flame temperature'], o2: ['oxygen', 'inlet o2', 'o2', 'o₂'], lsf: ['lsf', 'lime saturation'], tsr: ['alternative fuel', 'alternate fuel', 'tsr', 'afr', 'rdf'], pet: ['petcoke', 'pet coke'],
   fa: ['false air'], cool: ['cooler recovery', 'cooler', 'heat recovery'], mill: ['cement mill', 'mill rate', 'mill output', 'mill feed', 'mill'], blaine: ['blaine', 'fineness', 'finer', 'coarser'], scm: ['fly ash', 'slag in', 'clinker factor', 'performance improver', 'more slag'], shift: ['off peak', 'off-peak', 'out of peak', 'peak hours'], repair: ['planned repair', 'repair', 'planned stop'], fix: ['fix the cause', 'fix the drift', 'fix the root cause', 'root cause'],
 };
-const SHOCK = { moist: ['wet', 'rain', 'monsoon', 'moisture'], glass: ['glass'], sul: ['sulphur', 'sulfur'], coat: ['coating', 'hot spot', 'hotspot', 'red spot'], whr: ['waste heat', 'waste-heat', 'whrs', 'turbine trip'], kstop: ['kiln stop', 'kiln trips', 'kiln trip', 'kiln down', 'stop the kiln', 'kiln stops'], late: ['rake late', 'late rake', 'rakes late', 'rakes run', 'clinker late'], dem: ['demand', 'dispatch'] };
-const DEF = { moist: 4, glass: 6, sul: 1.8, coat: 16, whr: 100, kstop: 24, late: 3, dem: 20 };
+const SHOCK = { leak: ['flap leak', 'door leak', 'preheater leak', 'preheater door', 'preheater flap', 'air leak'], moist: ['wet', 'rain', 'monsoon', 'moisture'], glass: ['glass'], sul: ['sulphur', 'sulfur'], coat: ['coating', 'hot spot', 'hotspot', 'red spot'], whr: ['waste heat', 'waste-heat', 'whrs', 'turbine trip'], kstop: ['kiln stop', 'kiln trips', 'kiln trip', 'kiln down', 'stop the kiln', 'kiln stops'], late: ['rake late', 'late rake', 'rakes late', 'rakes run', 'clinker late'], dem: ['demand', 'dispatch'] };
+const DEF = { leak: 5, moist: 4, glass: 6, sul: 1.8, coat: 16, whr: 100, kstop: 24, late: 3, dem: 20 };
 const DOWN = /\b(cut|reduce|lower|drop|decrease|down|less|fall|falls|coarser)\b/;
 
 export function say(text, B) {

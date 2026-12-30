@@ -12,9 +12,9 @@ export const LAYERS = {
   paint: { i: 0, t: [2.4, 2.4], bump: 0.35, tone: 0.55 }, steel: { i: 1, t: [1.2, 1.2], bump: 0.25, tone: 0.8 }, plate: { i: 2, t: [7.2, 4.8], bump: 0.8, tone: 0.95 }, corr: { i: 3, t: [1, 4], bump: 1.25, tone: 0.9 },
   jacket: { i: 4, t: [3, 3], bump: 0.7, tone: 0.8 }, conc: { i: 5, t: [4.8, 4.8], bump: 0.7, tone: 1 }, panel: { i: 6, t: [2, 2], bump: 0.8, tone: 0.8 }, brick: { i: 7, t: [1, 1], bump: 1.2, tone: 1.1 },
   gran: { i: 8, t: [2.6, 2.6], bump: 1.7, tone: 1.3 }, asph: { i: 9, t: [5, 5], bump: 0.5, tone: 1 }, tread: { i: 10, t: [0.5, 0.5], bump: 0.9, tone: 0.8 }, soil: { i: 11, t: [9, 9], bump: 1.1, tone: 1.2 },
-  slip: { i: 12, t: [6, 6], bump: 0.6, tone: 1 }, plaster: { i: 13, t: [5, 5], bump: 0.35, tone: 0.8 }, slab: { i: 14, t: [12, 12], bump: 0.6, tone: 1.1 }, noise: { i: 15, t: [1, 1], bump: 0, tone: 0 },
+  slip: { i: 12, t: [6, 6], bump: 0.6, tone: 1 }, plaster: { i: 13, t: [5, 5], bump: 0.35, tone: 0.8 }, slab: { i: 14, t: [12, 12], bump: 0.6, tone: 1.1 }, noise: { i: 15, t: [1, 1], bump: 0, tone: 0 }, rain: { i: 16, t: [12, 24], bump: 0, tone: 0 },
 };
-const COUNT = 16;
+const COUNT = 17;
 /**
  * How a layer is kept from repeating. Loose surfaces (soil, stone, paint) slide to a new place every couple of
  * metres and blend. Built ones (boards, sheets, slabs) take each piece from a random place in the tile instead:
@@ -62,7 +62,7 @@ export function detailTexture() {
     // Insulation jacket: swaged sheet every metre, riveted laps, small dents.
     jacket: (u, v, i) => { const s = line(v, 1 / 3, 0.007); const l = line(u, 1, 0.004); const riv = l > 0 || Math.abs(wrap(u, 1)) < 0.012 ? dot(wrap(u - 0.008, 1) * 3, wrap(v, 1 / 24) * 3, 0.012) : 0; return [s * 1.2 + l * 0.9 + riv + soft[i] * 1.9, 0.5 + (soft[i] - 0.5) * 0.22 + (vert[i] - 0.5) * 0.26 - (s + l) * 0.12, mid[i] * 0.5 + vert[i] * 0.4 + s * 0.2]; },
     // Shuttered concrete: 1.2 × 2.4 m boards, tie holes, blow holes, damp stains.
-    conc: (u, v, i) => { const j = Math.max(line(u, 0.25, 0.0022), line(v, 0.5, 0.0022)); const tie = dot(wrap(u - 0.125, 0.25), wrap(v - 0.125, 0.25), 0.0052); const pore = fine[i] > 0.71 ? (fine[i] - 0.71) * 6 : 0; const board = ((Math.floor(u * 4) * 7 + Math.floor(v * 2) * 13) % 5) / 5; return [-j * 0.9 - tie * 2.2 - pore * 1.1 + mid[i] * 0.4 + grain[i] * 0.2, 0.5 + (board - 0.4) * 0.07 + (soft[i] - 0.5) * 0.46 + (vert[i] - 0.5) * 0.07 + (grain[i] - 0.5) * 0.16 - j * 0.12 - tie * 0.3 - pore * 0.12, Math.min(1, vert[i] * 0.25 + soft[i] * 0.75 + j * 0.2)]; },
+    conc: (u, v, i) => { const j = Math.max(line(u, 0.25, 0.0022), line(v, 0.5, 0.0022)); const tie = dot(wrap(u - 0.125, 0.25), wrap(v - 0.125, 0.25), 0.0052); const pore = fine[i] > 0.71 ? (fine[i] - 0.71) * 6 : 0; const board = ((Math.floor(u * 4) * 7 + Math.floor(v * 2) * 13) % 5) / 5; return [-j * 0.9 - tie * 2.2 - pore * 1.1 + mid[i] * 0.4 + grain[i] * 0.2, 0.5 + (board - 0.4) * 0.09 + (soft[i] - 0.5) * 0.24 + (vert[i] - 0.5) * 0.07 + (grain[i] - 0.5) * 0.16 - j * 0.12 - tie * 0.3 - pore * 0.12, Math.min(1, vert[i] * 0.25 + soft[i] * 0.75 + j * 0.2)]; },
     // Bolted casing plates.
     panel: (u, v, i) => { const e = Math.max(line(u, 1, 0.012), line(v, 1, 0.012)); const gap = Math.max(line(u, 1, 0.0025), line(v, 1, 0.0025)); const nearU = Math.abs(wrap(u, 1)) < 0.034; const nearV = Math.abs(wrap(v, 1)) < 0.034; const b = Math.max(nearU ? dot((Math.abs(wrap(u, 1)) - 0.024) * 2, wrap(v - 0.05, 0.1) * 2, 0.013) : 0, nearV ? dot((Math.abs(wrap(v, 1)) - 0.024) * 2, wrap(u - 0.05, 0.1) * 2, 0.013) : 0); return [e * 0.5 - gap * 1.8 + b * 1.6 + soft[i] * 1.2 + grain[i] * 0.05, 0.5 + (soft[i] - 0.5) * 0.3 + (vert[i] - 0.5) * 0.2 - gap * 0.3 - b * 0.08, Math.min(1, mid[i] * 0.55 + vert[i] * 0.3 + gap * 0.5 + b * 0.3)]; },
     brick: (u, v, i) => { const r = Math.floor(v * 10); const x = u * 4 + (r % 2) * 0.5; const j = Math.max(line(x, 1, 0.035), line(v * 10, 1, 0.07)); const t = ((Math.floor(x) * 31 + r * 17) % 7) / 7; return [-j * 1.8 + mid[i] * 0.8 + grain[i] * 0.3, 0.42 + t * 0.2 + (mid[i] - 0.5) * 0.4 - j * 0.24, mid[i]]; },
@@ -71,14 +71,23 @@ export function detailTexture() {
     asph: (u, v, i) => { const e = crack.d2[i] - crack.d1[i]; const cr = (1 - sm(0, 0.016, e + (mid[i] - 0.5) * 0.05)) * sm(0.5, 0.62, blot[i]); return [(1 - agg.d1[i]) * 0.55 - cr * 1.4, 0.44 + agg.id[i] * 0.1 + (soft[i] - 0.5) * 0.36 + (hori[i] - 0.5) * 0.12 - cr * 0.28, soft[i]]; },
     tread: (u, v, i) => { const a = (Math.floor(u * 8) + Math.floor(v * 8)) % 2; const x = wrap(u - 0.0625, 0.125); const y = wrap(v - 0.0625, 0.125); const [p, q] = a ? [x + y, x - y] : [x - y, x + y]; const l = (1 - sm(0.012, 0.02, Math.abs(p))) * (1 - sm(0.06, 0.075, Math.abs(q))); return [l * 1.4 + mid[i] * 0.2, 0.46 + l * 0.12 + (soft[i] - 0.5) * 0.35, mid[i]]; },
     soil: (u, v, i) => { const peb = agg.id[i] > 0.72 ? 1 - sm(0.12, 0.4, agg.d1[i]) : 0; return [peb * 1.2 + mid[i] * 2.4 + grain[i] * 0.6, 0.42 + peb * 0.16 + (soft[i] - 0.5) * 0.55 + (fine[i] - 0.5) * 0.35, blot[i]]; },
-    // Slip-formed concrete: lift lines, pores and cloudy patches, with only a trace of vertical drag (more of it reads as wood).
-    slip: (u, v, i) => { const l = line(v, 0.2, 0.0035); const f = line(v + 0.013, 0.05, 0.0016); return [l * 0.7 + f * 0.25 + vert[i] * 0.16 + mid[i] * 0.55 + grain[i] * 0.3 + (fine[i] > 0.7 ? -(fine[i] - 0.7) * 6 : 0), 0.5 + (vert[i] - 0.5) * 0.07 + (soft[i] - 0.5) * 0.34 + (mid[i] - 0.5) * 0.2 + (grain[i] - 0.5) * 0.14 - l * 0.1 + (((Math.floor(v * 5) * 7) % 5) / 5 - 0.4) * 0.06, Math.min(1, vert[i] * 0.35 + soft[i] * 0.65)]; },
-    plaster: (u, v, i) => [grain[i] * 0.35 + mid[i] * 0.4, 0.5 + (vert[i] - 0.5) * 0.06 + (soft[i] - 0.5) * 0.26 + (mid[i] - 0.5) * 0.16, vert[i] * 0.4 + soft[i] * 0.6],
+    // Slip-formed concrete: lift lines and pores, with only a trace of vertical drag (more of it reads as wood). Bands and rain runs are added by the shader.
+    slip: (u, v, i) => { const l = line(v, 0.2, 0.0035); const f = line(v + 0.013, 0.05, 0.0016); return [l * 0.7 + f * 0.25 + vert[i] * 0.16 + mid[i] * 0.55 + grain[i] * 0.3 + (fine[i] > 0.7 ? -(fine[i] - 0.7) * 6 : 0), 0.5 + (vert[i] - 0.5) * 0.07 + (soft[i] - 0.5) * 0.1 + (mid[i] - 0.5) * 0.13 + (grain[i] - 0.5) * 0.14 - l * 0.1 + (((Math.floor(v * 5) * 7) % 5) / 5 - 0.4) * 0.06, Math.min(1, vert[i] * 0.35 + soft[i] * 0.65)]; },
+    plaster: (u, v, i) => [grain[i] * 0.35 + mid[i] * 0.4, 0.5 + (vert[i] - 0.5) * 0.06 + (soft[i] - 0.5) * 0.13 + (mid[i] - 0.5) * 0.12, vert[i] * 0.4 + soft[i] * 0.6],
     // Yard slab: 4 × 6 m bays, sealed joints, tyre lines and oil spots.
     slab: (u, v, i) => { const j = Math.max(line(u, 1 / 3, 0.0018), line(v, 0.5, 0.0018)); const bay = ((Math.floor(u * 3) * 5 + Math.floor(v * 2) * 11) % 7) / 7; const e = crack.d2[i] - crack.d1[i]; const cr = (1 - sm(0, 0.008, e + (mid[i] - 0.5) * 0.04)) * sm(0.52, 0.6, soft[i]); return [-j * 1.2 - cr * 0.8 + grain[i] * 0.4 + mid[i] * 0.4, 0.5 + (bay - 0.45) * 0.09 + (soft[i] - 0.5) * 0.36 + (hori[i] - 0.5) * 0.14 - j * 0.24 - cr * 0.2 - sm(0.66, 0.78, blot[i]) * 0.16, soft[i]]; },
   };
+  /** Rain on a wall, 12 m wide and 24 m tall: r dark runs, each from its own starting point, thinner and paler as it goes down; g runs white with lime; b broad falls, metres wide. */
+  const rain = (at) => {
+    const wide = fbm(8, 2, 4, 0.6); const runs = [[20, 0], [44, 1]].map(([n, k]) => ({ n, k, c: Array.from({ length: n }, (_, i) => ({ len: 2 + Math.floor(rnd() * 3), at: rnd(), on: i > 0 && i < n - 1 && rnd() > 0.5, lime: rnd() > 0.86 })) }));
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y * N + x; let dark = 0; let lime = 0;
+      for (const { n, k, c } of runs) { const u = (x / N) * n + (soft[i] - 0.5) * 0.7; const j = Math.min(n - 1, Math.max(0, Math.floor(u))); const q = c[j]; if (!q.on) continue; const t = ((y / N) * q.len + q.at) % 1; const w = 0.1 + 0.36 * t; const a = t * Math.sqrt(t) * (1 - sm(0.9, 1, t)) * (1 - sm(w * 0.45, w, Math.abs(u - j - 0.5))); if (q.lime) lime += a * 0.42; else dark += a * (k ? 0.66 : 0.78); }
+      data[at + i * 4] = Math.min(1, dark) * 255; data[at + i * 4 + 1] = Math.min(1, lime) * 255; data[at + i * 4 + 2] = wide[i] * 255; data[at + i * 4 + 3] = 255;
+    }
+  };
   for (const [name, L] of Object.entries(LAYERS)) {
-    const at = L.i * N * N * 4;
+    const at = L.i * N * N * 4; if (name === 'rain') { rain(at); continue; }
     if (name === 'noise') { for (let i = 0; i < N * N; i++) { data[at + i * 4] = soft[i] * 255; data[at + i * 4 + 1] = mid[i] * 255; data[at + i * 4 + 2] = vert[i] * 255; data[at + i * 4 + 3] = blot[i] * 255; } continue; }
     const f = make[name]; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; const r = f(x / N, y / N, i); h[i] = r[0]; data[at + i * 4 + 2] = Math.min(255, Math.max(0, r[1] * 255)); data[at + i * 4 + 3] = Math.min(255, Math.max(0, r[2] * 255)); }
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; const dx = h[y * N + ((x + N - 1) % N)] - h[y * N + ((x + 1) % N)]; const dy = h[((y + N - 1) % N) * N + x] - h[((y + 1) % N) * N + x]; const l = 1 / Math.sqrt(dx * dx + dy * dy + 1); data[at + i * 4] = (dx * l * 0.5 + 0.5) * 255; data[at + i * 4 + 1] = (dy * l * 0.5 + 0.5) * 255; }
@@ -151,6 +160,14 @@ export const showing = { value: new THREE.Vector2() };
 export const irGroup = (base = 30) => ({ uIR: infra, uLoss: losing, uShow: showing, uLB: { value: 0 }, uBase: { value: base }, uHC: { value: vecs() }, uHE: { value: vecs().map((v) => v.set(1, 1, 1)) }, uHT: { value: new Float32Array(SPOTS).fill(base) } });
 const IR_AIR = irGroup(); const IR_HEAD = `uniform float uIR; uniform float uLoss; uniform vec2 uShow; uniform float uLB; uniform float uBase; uniform vec3 uHC[${SPOTS}]; uniform vec3 uHE[${SPOTS}]; uniform float uHT[${SPOTS}];
       vec3 irPal(float t){ ${IR.slice(1).map((q, i) => { const c = (r) => { const x = infrared(r[0]); return `vec3(${x.r.toFixed(4)},${x.g.toFixed(4)},${x.b.toFixed(4)})`; }; return `if(t<${q[0].toFixed(1)}) return mix(${c(IR[i])},${c(q)},clamp((t-${IR[i][0].toFixed(1)})/${(q[0] - IR[i][0]).toFixed(1)},0.0,1.0));`; }).join(' ')} return vec3(1.0); }`;
+/* Weather on walls. Concrete is poured in lifts, each a little different; rain comes down in strands from joints and ledges and leaves dark runs, some pale with lime
+   (the `rain` layer, one read); the foot of a wall is damp and splashed. */
+const RAIN = `
+      if(wall>0.35){ bool pour=dL==5||dL==12||dL==13; float k=(pour?1.0:0.42)*vSf_w*smoothstep(0.35,0.8,wall);
+        if(dL==12&&!lie){ float l=floor(vM.y/1.2+0.01); dA*=1.0+((hN(vec2(l,71.0))-0.5)*0.11+(hN(vec2(floor(l/5.0),19.0))-0.5)*0.13)*smoothstep(0.5,0.95,wall); }
+        vec2 rs=vec2(1.0/12.0,1.0/24.0); vec2 rt=rq*rs; rt.y+=hN(vec2(floor(rt.x),lie?5.0:1.0)); vec4 rn=textureGrad(uDet,vec3(rt,16.0),vec2(rx.x,hy.x)*rs,vec2(rx.y,hy.y)*rs); float st=0.35+1.1*dS.b;
+        float sum=smoothstep(0.42,0.72,rn.b*0.62+dS.g*0.4)*0.42+rn.r*st; dA*=mix(vec3(1.0),vec3(0.56,0.55,0.54),min(sum*k,0.9)); dA=mix(dA,dA*0.55+vec3(0.2,0.195,0.18),min(rn.g*st*k,0.6)*(pour?1.0:0.4)); if(pour) dA*=1.09;
+        dA*=1.0-0.34*exp(-max(vWp.y,0.0)*3.4)*smoothstep(0.7,0.95,wall); }`;
 export function detailed(mat, { grate = false, move = null, land = null, road = null } = {}) {
   weather.uDet.value = detailTexture(); mat.userData.detailed = true;
   mat.onBeforeCompile = (s) => {
@@ -175,18 +192,20 @@ export function detailed(mat, { grate = false, move = null, land = null, road = 
       ${grate ? `{ vec2 g=dM/vec2(0.045,0.11); vec2 w=fwidth(g); float bx=smoothstep(0.62,0.62+max(w.x,0.02),abs(fract(g.x)-0.5)*2.0); float by=smoothstep(0.8,0.8+max(w.y,0.02),abs(fract(g.y)-0.5)*2.0); if(max(w.x,w.y)<0.62 && max(bx,by)<0.5) discard; }` : ''}
       float dId; vec4 dX=dRead(uDet,dL,dM*dT[dL],dId); vec2 dW=vWp.xz+vWp.y*0.65;
       // Broad stains: two sizes of noise bend the coordinates, so the pattern never comes round again.
-      float dw1=nz(dW*0.019+3.0); float dw2=nz(dW.yx*0.023+41.0); vec4 dB=texture(uDet,vec3(dW*0.017+vec2(dw1,dw2)*0.4,15.0)); vec2 dR0=vec2(vM.x*0.11+vWp.x*0.002,vM.y*0.028); vec4 dS=${land ? 'dB' : 'dFree(uDet,15.0,dR0,vec2(0.0),dFdx(dR0),dFdy(dR0))'};
+      float dw1=nz(dW*0.019+3.0); float dw2=nz(dW.yx*0.023+41.0); vec4 dB=texture(uDet,vec3(dW*0.017+vec2(dw1,dw2)*0.4,15.0)); ${land ? 'vec4 dS=dB;' : `
+      // Which way is down the surface: water and dirt run that way, on a wall, a silo and a pipe alike. rq = metres across, metres up.
+      vec2 mx=dFdx(vM); vec2 my=dFdy(vM); vec2 hy=vec2(dFdx(vWp.y),dFdy(vWp.y)); bool lie=abs(hy.x*my.y-hy.y*mx.y)>abs(hy.y*mx.x-hy.x*my.x); vec2 rq=vec2(lie?vM.y:vM.x,vWp.y); vec2 rx=lie?vec2(mx.y,my.y):vec2(mx.x,my.x); vec4 dS=dFree(uDet,15.0,rq*vec2(0.11,0.028),vec2(0.0),vec2(rx.x*0.11,hy.x*0.028),vec2(rx.y*0.11,hy.y*0.028));`}
       // Far away the tile fades and broad noise takes over, so no repeat shows.
       vec2 dg=vec2(vWp.x*0.8+vWp.z*0.6,vWp.z*0.8-vWp.x*0.6); vec4 dG=vec4(nz(dg*0.012)*0.5+nz(dg*0.034+9.0)*0.3+nz(dg*0.11+5.0)*0.2); vec2 dq=fwidth(dM*dT[dL]); float dFar=smoothstep(0.004,0.022,max(dq.x,dq.y));
       vec3 dN=inverseTransformDirection(normal,viewMatrix); vec3 dA=vTn.rgb*vTn.rgb; float dR=vSf.y; float dMt=vSf.z; float vSf_w=vSf.w; vec2 dk=dK[dL];
-      float flat_=smoothstep(0.7,0.95,abs(dN.y)); dA*=1.0+(dX.b-0.5)*2.0*dk.y*(1.0-0.72*dFar*flat_); dA*=1.0+(dId-0.5)*(dL==3?0.1:dL==14?0.16:0.12); dA*=mix(0.8+0.4*dB.r,(0.9+0.2*dB.r)*(0.72+0.56*dG.r),flat_); dR=clamp(dR+(dX.b-0.5)*-0.35+(dB.g-0.5)*0.16,0.05,1.0);
+      float flat_=smoothstep(0.7,0.95,abs(dN.y)); dA*=1.0+(dX.b-0.5)*2.0*dk.y*(1.0-0.72*dFar*flat_); dA*=1.0+(dId-0.5)*(dL==3?0.1:dL==14?0.16:0.12); dA*=mix(0.88+0.24*dB.r,(0.9+0.2*dB.r)*(0.72+0.56*dG.r),flat_); dR=clamp(dR+(dX.b-0.5)*-0.35+(dB.g-0.5)*0.16,0.05,1.0);
       // Broken stone comes in every size, and runs down the slope it lies on.
       vec2 gx=dFdx(dM); vec2 gy=dFdy(dM); if(dL==8){ vec4 dY=dFree(uDet,8.0,dM*0.13+3.7,vec2(0.0),gx*0.13,gy*0.13); vec4 dZ=dFree(uDet,15.0,dM*vec2(0.19,0.03),vec2(0.0),gx*vec2(0.19,0.03),gy*vec2(0.19,0.03)); float cs=smoothstep(0.42,0.8,nz(dW*0.33+8.0)*0.6+nz(dW*0.9)*0.4)*(1.0-dFar*0.5); dA*=(1.0+(max(dY.b,0.3)-0.5)*0.9*cs)*(0.72+0.56*dZ.g)*(0.9+0.2*nz(dW*1.7+3.0)); dX.rg=mix(dX.rg,dY.rg,0.3*cs); }
       ${land ? LAND_BODY : ''}${road ? ROAD_BODY : ''}
       float painted=dL==0||dL==2||dL==3||dL==4||dL==6||dL==10?1.0:0.0; float wall=1.0-abs(dN.y);
       // Rust runs and dirt streaks down walls, starting where the surface is weak.
       float run=smoothstep(0.52,0.78,dS.b*0.62+dX.a*0.38+(dB.a-0.5)*0.5)*wall; float spot=smoothstep(0.66,0.86,dX.a*0.7+dB.a*0.42);
-      dA=mix(dA,uRust*(0.55+0.7*dX.b),painted*(spot*0.55+run*0.26)*vSf_w); dA*=1.0-run*0.24*(1.0-painted)*vSf_w; float rusty=painted*max(spot*0.6,run*0.3)*vSf_w;
+      dA=mix(dA,uRust*(0.55+0.7*dX.b),painted*(spot*0.55+run*0.26)*vSf_w); dA*=1.0-run*0.24*(1.0-painted)*vSf_w;${land || road ? '' : RAIN} float rusty=painted*max(spot*0.6,run*0.3)*vSf_w;
       // Paint worn off edges.
       float worn=vTn.a*smoothstep(0.34,0.6,dX.a*0.5+dB.g*0.5); dA=mix(dA,painted>0.5?mix(uBare,uRust,0.35+0.4*dB.a):dA*1.22,worn*0.72); dR=mix(dR,0.92,rusty); dMt=mix(dMt,0.0,rusty);
       // Cement dust: settles on anything facing up and is splashed up from the ground.

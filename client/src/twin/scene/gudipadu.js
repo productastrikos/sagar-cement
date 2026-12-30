@@ -40,7 +40,7 @@ export const LANES = { out: [[311.5, -23], [311.5, -50], [249.6, -50], [249.6, -
 
 /* ── Everything that stands still ───────────────────────────────────────── */
 export function build(m, mats) {
-  const g = new THREE.Group(); const r = rng('gudipadu'); const k = m.soil < 1 ? 0.84 : 1; const K = new Kit(); const fades = []; K.part('site'); g.add(...land(m, r, K, k));
+  const g = new THREE.Group(); const r = rng('gudipadu'); const k = m.soil < 1 ? 0.84 : 1; const K = new Kit(); K.earth = true; const fades = []; K.part('site'); g.add(...land(m, r, K, k));
   /** A building that steps aside when it stands in front of an opened machine: [name, east, north, half-width, half-depth]. */
   const S = (id, e, n, a, b, fn) => { K.part(id); K.at(X(e), 0, Z(n), 0, fn); fades.push([id, X(e) - a, X(e) + a, Z(n) - b]); K.part('site'); };
   const hall = (id, e, n, w, d, h, o = {}) => S(id, e, n, w / 2, d / 2, () => { K.box(w + 2, 0.2, d + 2, 0, 0, 0, 'concreteDark', { bev: 0 }); if (d > w) K.at(0, 0, 0, HP, () => shed(K, 0, 0, d, h, w, { roof: 'paleRoof', pitch: 0.13, ...o })); else shed(K, 0, 0, w, h, d, { roof: 'paleRoof', pitch: 0.13, ...o }); });

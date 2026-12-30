@@ -52,11 +52,11 @@ export function connectors(eqs, type) {
 
 /** Bands of light that run along a pipe or duct: which way it flows, how fast, and its status colour. */
 export function flowMaterial(color) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: color.clone() }, t: { value: 0 }, a: { value: 0.3 } }, vertexShader: 'attribute vec2 uvm; varying float s; varying vec3 n; varying vec3 e; void main(){ s=uvm.y; n=normalize(normalMatrix*normal); vec4 q=modelViewMatrix*vec4(position,1.0); e=normalize(-q.xyz); gl_Position=projectionMatrix*q; }', fragmentShader: 'varying float s; varying vec3 n; varying vec3 e; uniform vec3 c; uniform float t; uniform float a; void main(){ float f=fract(s/9.0-t); float w=max(fwidth(s/9.0),0.004); float d=pow(smoothstep(0.0,0.3,f),2.0)*smoothstep(0.3+w,0.3,f); float k=0.45+0.55*pow(max(0.0,1.0-abs(dot(n,e))),1.5); gl_FragColor=vec4(c,d*k*a); }' });
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: color.clone() }, t: { value: 0 }, a: { value: 0.3 } }, vertexShader: 'attribute vec2 uvm; varying float s; varying vec3 n; varying vec3 e; void main(){ s=uvm.y; n=normalize(normalMatrix*normal); vec4 q=modelViewMatrix*vec4(position,1.0); e=normalize(-q.xyz); gl_Position=projectionMatrix*q; }', fragmentShader: 'varying float s; varying vec3 n; varying vec3 e; uniform vec3 c; uniform float t; uniform float a; void main(){ float f=fract(s/9.0-t); float w=max(fwidth(s/9.0),0.004); float d=pow(smoothstep(0.0,0.42,f),2.0)*(1.0-smoothstep(0.42,0.52+w,f)); float r=pow(max(0.0,1.0-abs(dot(n,e))),1.5); float k=mix(0.45+0.55*r,0.16+0.84*r,smoothstep(0.4,0.2,a)); gl_FragColor=vec4(c,d*k*a); }' });
 }
 /** Conveyors, ducts and pipes as built. Returns { root, lanes }; a lane is a route with the material that shows it moving. */
 export function buildConnectors(list, mats) {
-  const K = new Kit(); K.part('links'); const lanes = [];
+  const K = new Kit(); K.earth = true; K.part('links'); const lanes = [];
   list.forEach((c, i) => K.with({ slot: i + 1 }, () => {
     if (c.kind === 'road') return; const P = c.pts; const lane = { c, move: { value: 0 }, belt: c.kind === 'belt' }; lanes.push(lane);
     if (c.elev) elevator(K, c.elev[0], c.elev[1], c.elev[2], 2, 1.2);
@@ -98,7 +98,7 @@ function survey(int, inside, quarry) {
   });
 }
 export function buildSite(m, mats, type) {
-  const g = new THREE.Group(); const r = rng('sagar-site'); const int = type === 'integrated'; const nt = m.soil < 1; const gk = nt ? 0.8 : 1; const K = new Kit(); K.part('site');
+  const g = new THREE.Group(); const r = rng('sagar-site'); const int = type === 'integrated'; const nt = m.soil < 1; const gk = nt ? 0.8 : 1; const K = new Kit(); K.earth = true; K.part('site');
   /* Ground: level inside the fence, rolling scrub outside. */
   const inside = (x, z) => Math.max(Math.abs(x + 20) / 330, Math.abs(z) / 215); const Q0 = [-452, -250]; const quarry = (x, z) => Math.hypot((x - Q0[0]) / 130, (z - Q0[1]) / 110);
   const height = (x, z) => { const e = Math.max(0, inside(x, z) - 1); const n = Math.sin(x * 0.011) * Math.cos(z * 0.013) + 0.5 * Math.sin(x * 0.027 + z * 0.019); let y = -0.12 + Math.min(1, e * 0.9) * (5 + 17 * Math.max(0, n) + e * 7); if (int) y -= Math.max(0, 1 - quarry(x, z) / 1.7) * 60; if (int && Math.abs(z + 160) < 14 && x < -300 && x > -470) y = Math.min(y, -0.12); return y; };

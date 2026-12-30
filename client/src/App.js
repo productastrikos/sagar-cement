@@ -14,6 +14,7 @@ import { FLEET_PAGES } from './fleet';
 import { SUSTAIN_PAGES } from './sustain';
 import { canSee, homeOf, navKeyOf } from './lib/access';
 import HomePanel from './components/Assigned';
+import { ExplainProvider } from './explain';
 
 const Overview = lazy(() => import('./pages/Overview'));
 const Executive = lazy(() => import('./pages/Executive'));
@@ -76,6 +77,7 @@ function Authed() {
   return (
     <LiveProvider key={user.id}>
       <StudioProvider>
+        <ExplainProvider>
         <KpiDrawerProvider>
           <PocCopilot>
           <Shell>
@@ -103,6 +105,7 @@ function Authed() {
           </Shell>
           </PocCopilot>
         </KpiDrawerProvider>
+        </ExplainProvider>
       </StudioProvider>
     </LiveProvider>
   );

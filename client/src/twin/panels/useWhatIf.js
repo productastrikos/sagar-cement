@@ -25,11 +25,13 @@ export function useWhatIf(data, on) {
     // A prepared case starts from normal running, so today's open incident does not blur its result.
     const normal = p.id !== 'live' && base.incidents.some((i) => i.actions.some((a) => !a.applied)); const s = base.raw.strengths; const grade = p.blend ? (s.find((x) => x.scmCap > 10) || s[0]).grade : null;
     setW((x) => ({ ...x, levers: p.moves, shocks: p.shocks, hours: p.hours, book: p.id, normal, grade: grade || x.grade, locked: Object.fromEntries((p.lock || []).map((k) => [k, true])), found: null })); setStep(null);
-    setOut(p.id === 'nurse' ? 'fail' : p.id === 'coke' ? 'block' : p.id === 'hot' ? 'shell' : p.id === 'kiln' || p.id === 'late' ? 'cstock' : p.id === 'whrs' || p.id === 'peak' ? 'md' : p.id === 'surge' ? 'silo' : p.id === 'cf' || p.id === 'slag' ? 's28' : p.id === 'push' ? 'clinker' : p.id === 'heat' || p.id === 'rain' ? 'shc' : p.id === 'grind' ? 'sec' : null);
+    setOut(p.id === 'nurse' ? 'fail' : p.id === 'coke' ? 'block' : p.id === 'chain' ? 'fan' : p.id === 'hot' ? 'shell' : p.id === 'kiln' || p.id === 'late' ? 'cstock' : p.id === 'whrs' || p.id === 'peak' ? 'md' : p.id === 'surge' ? 'silo' : p.id === 'cf' || p.id === 'slag' ? 's28' : p.id === 'push' ? 'clinker' : p.id === 'heat' || p.id === 'rain' ? 'shc' : p.id === 'grind' ? 'sec' : null);
     return true;
   }, [books, base]);
   const find = useCallback(() => { const r = findPlan(B, w.shocks, w.hours, w.weights, w.locked, w.levers); patch({ levers: r.levers, found: { tried: r.tried, worth: r.worth } }); }, [B, w, patch]);
   const reset = useCallback(() => { setW((x) => ({ ...START, grade: x.grade })); setStep(null); }, []);
+  /** Start from the same readings as another mode did, so both give the same answer. */
+  const startFrom = useCallback((b) => setBase(b), []);
   const refresh = useCallback(() => { setBase({ plant: data.plant, raw: data.whatif, incidents: data.incidents, at: Date.now() }); }, [data]);
   const save = useCallback(() => setSaved((s) => (res ? [...s, { id: Date.now(), name: 'ABCDEF'[s.length], book: books.find((b) => b.id === w.book)?.title || 'Own scenario', w, results: res.results, safe: res.safe }].slice(0, 4) : s)), [res, w, books]);
 
@@ -39,5 +41,5 @@ export function useWhatIf(data, on) {
     if (!res || !B) return null; const p = res.plan; const g = (id) => p[id]?.[at];
     return { rags: zoneRags(B, res, at, 'plan'), line: B.line, st: { bzt: g('bzt'), fcao: g('fcao'), c3s: g('c3s'), shell: g('shell'), falseAir: g('falseAir') }, cement: g('silo'), clinker: g('cstock'), kiln: B.type === 'integrated' ? (g('clinker') || 0) / Math.max(1, B.clinkerTpd) : 1, mill: (g('cement') || 0) / Math.max(1, B.cementTpd), blaine: B.levers.find((l) => l.id === 'blaine') ? newValue(B.levers.find((l) => l.id === 'blaine'), lv.blaine || 0) : undefined };
   }, [res, B, at, lv]);
-  return { ...w, B, base, books, res, main, setOut, tornado, steps, patch, openBook, find, reset, refresh, save, saved, setSaved, step, setStep, at, scene };
+  return { ...w, B, base, books, res, main, setOut, tornado, steps, patch, openBook, find, reset, refresh, startFrom, save, saved, setSaved, step, setStep, at, scene };
 }

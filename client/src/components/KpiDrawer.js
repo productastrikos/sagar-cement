@@ -12,6 +12,7 @@ import { useToast } from '../lib/toast';
 import { fmtTime } from '../lib/format';
 import { TrendChart, BreakdownChart, Legend, fmtNum } from './charts';
 import { Callout, Segmented, StatusChip, TrendBadge, RagLabel } from './ui';
+import { InWords } from '../explain';
 
 const LIVE_REFRESH_MS = 5000;
 
@@ -163,6 +164,8 @@ export default function KpiDrawer({ k, onClose }) {
                 <RagLabel rag={data.hero.rag} text={data.hero.ragText} />
               </div>
             </div>
+
+            <InWords label={k.label} unit={unit} />
 
             {/* 8.6 Filters */}
             <div className="kpi-filters">

@@ -1,5 +1,6 @@
 // The 3D stage (lazy chunk): a canvas that renders scene/world.js, with its
-// camera, pointer picking, post-processing and the labels drawn over it.
+// camera, pointer picking, post-processing and the labels drawn over it. The
+// picture quality is the one the person chose; nothing here changes it.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -15,40 +16,44 @@ import { skyMaterial } from './scene/materials';
 import { gradePass } from './scene/grade';
 import { showing } from './scene/detail';
 import { Album, bodyOf, lensOf, plateOf, rectOf } from './scene/gatecam';
+import { flight, place } from './scene/views';
 import { CAMERAS } from './model/cameras';
 import { num } from './model/signals';
 import { doing } from './model/trucks';
 
 const QUALITY = { high: { dpr: 2, ao: true, bloom: true, shadow: true }, balanced: { dpr: 1.35, ao: false, bloom: true, shadow: true }, lite: { dpr: 1, ao: false, bloom: false, shadow: false } };
 
-const FOV = 34;
-/** A flight swings round what it looks at, so a view from the other side never passes through the plant. */
+const FOV = 34; const LEVEL = Math.PI * 0.496; // the camera stays above what it looks at, except for someone standing in the plant
+/** `hop` lifts the camera on its way, so that going from one place on the ground to another leads over the buildings and not through them.
+ * A flight swings round what it looks at, so a view from the other side never passes through the plant. */
 function arc(p, t, f) {
   const s0 = new THREE.Spherical().setFromVector3(p.clone().sub(t)); const s1 = new THREE.Spherical().setFromVector3(f.pos.clone().sub(f.target)); return { s0, s1, turn: Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta)) };
 }
 /** Orbit camera with an eased flight. Any drag or scroll hands control back to the user at once. */
-function useRig(world, sel, motion, tour, apart, card, eye, asked) {
+function useRig(world, sel, motion, tour, apart, card, eye, asked, stand, onLand) {
   const { camera, gl, size } = useThree(); const rig = useRef(null);
   useEffect(() => {
-    const c = new OrbitControls(camera, gl.domElement); c.enableDamping = true; c.dampingFactor = 0.08; c.maxPolarAngle = Math.PI * 0.496; c.minDistance = 2.5; c.maxDistance = world.real ? 1500 : 1050; c.zoomSpeed = 0.9; c.screenSpacePanning = false; c.zoomToCursor = true;
-    const page = gl.domElement.getRootNode(); const r = { c, fly: null, idle: 0 }; const stop = () => { r.fly = null; r.idle = 0; }; c.addEventListener('start', stop); gl.domElement.addEventListener('wheel', stop, { passive: true }); rig.current = r; world.orbit = c;
+    const c = new OrbitControls(camera, gl.domElement); c.enableDamping = true; c.dampingFactor = 0.08; c.maxPolarAngle = LEVEL; c.minDistance = 2.5; c.maxDistance = world.real ? 1500 : 1050; c.zoomSpeed = 0.9; c.screenSpacePanning = false; c.zoomToCursor = true;
+    const page = gl.domElement.getRootNode(); const r = { c, fly: null, idle: 0 }; const stop = () => { r.fly = null; r.idle = 0; if (r.air) { r.air = null; r.land?.('free'); } }; c.addEventListener('start', stop); gl.domElement.addEventListener('wheel', stop, { passive: true }); rig.current = r; world.orbit = c;
     // By now the canvas is out of the page, so the controls cannot find the key listener they put on it. Left there, it would keep the whole plant in memory.
     return () => { gl.domElement.removeEventListener('wheel', stop); page.removeEventListener('keydown', c._interceptControlDown, { capture: true }); c.dispose(); };
   }, [camera, gl, world]);
   const wide = Math.round((size.width / size.height) * 6);
   useEffect(() => {
-    const r = rig.current; if (!r || !size.width) return; const f = eye ? lensOf(world, eye) : world.frame(sel, size.width / size.height, FOV, apart === 1 ? 1.85 : card ? 1.3 : 1); const lens = eye ? eye.fov : FOV; r.eye = eye; r.c.enabled = !eye; const first = !r.seen; r.seen = true; const at = world.bench.id; r.c.minDistance = at ? 1.4 : 2.5; r.c.maxDistance = at ? 70 : world.real ? 1500 : 1050;
+    const r = rig.current; if (!r || !size.width || stand === 'free') return; const there = !eye && stand && stand !== 'fly' ? place(world, stand) : null; r.land = onLand; const low = !!(there || r.stand); r.stand = there; r.air = null; const f = eye ? lensOf(world, eye) : there || world.frame(sel, size.width / size.height, FOV, apart === 1 ? 1.85 : card ? 1.3 : 1); const lens = eye ? eye.fov : there ? there.fov : FOV; if (!there) r.c.maxPolarAngle = LEVEL; r.eye = eye; r.c.enabled = !eye; const first = !r.seen; r.seen = true; const at = world.bench.id; r.c.minDistance = at ? 1.4 : 2.5; r.c.maxDistance = at ? 70 : world.real ? 1500 : 1050;
     // Going to the workbench and back is a cut, not a flight: the camera starts a little further out and settles.
     if (at !== r.at && (at || !first)) { camera.position.copy(f.pos).sub(f.target).multiplyScalar(at ? 1.22 : 1.12).add(f.target); r.c.target.copy(f.target); } r.at = at;
     if (first && !at) { camera.position.copy(motion ? f.pos.clone().sub(f.target).multiplyScalar(1.5).add(f.target).add(new THREE.Vector3(-90, 60, 0)) : f.pos); r.c.target.copy(f.target); }
     if (!motion) { camera.position.copy(f.pos); r.c.target.copy(f.target); r.fly = null; camera.fov = lens; camera.updateProjectionMatrix(); return; }
-    const d = camera.position.distanceTo(f.pos); r.fly = { t: 0, dur: first ? 2.6 : THREE.MathUtils.clamp(0.9 + d / 420, 1, 2.2), p0: camera.position.clone(), t0: r.c.target.clone(), p1: f.pos, t1: f.target, v0: camera.fov, v1: lens, ...arc(camera.position, r.c.target, f) }; r.idle = 0;
+    if (stand === 'fly' && !eye) { r.fly = null; r.idle = 0; r.air = { t: 0, ...flight(world, { pos: camera.position, target: r.c.target }, f) }; if (process.env.NODE_ENV !== 'production') window.__flight = r.air; if (camera.fov !== FOV) { camera.fov = FOV; camera.updateProjectionMatrix(); } return; }
+    if (there) r.c.maxPolarAngle = Math.PI * 0.94; const d = camera.position.distanceTo(f.pos); r.fly = { t: 0, dur: first ? 2.6 : THREE.MathUtils.clamp(0.9 + d / 420, 1, 2.2), p0: camera.position.clone(), t0: r.c.target.clone(), p1: f.pos, t1: f.target, v0: camera.fov, v1: lens, hop: low ? THREE.MathUtils.clamp(d * 0.25, 1, 80) : d * 0.05, ...arc(camera.position, r.c.target, f) }; r.idle = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [world, sel.eq, sel.cmp, sel.zone, sel.pc, wide, motion, tour, apart, card, eye, asked]);
+  }, [world, sel.eq, sel.cmp, sel.zone, sel.pc, wide, motion, tour, apart, card, eye, asked, stand]);
   return (dt) => {
     const r = rig.current; if (!r) return null; const f = r.fly;
-    if (f) { f.t = Math.min(1, f.t + dt / f.dur); const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2; r.c.target.lerpVectors(f.t0, f.t1, k); camera.position.setFromSphericalCoords(THREE.MathUtils.lerp(f.s0.radius, f.s1.radius, k), THREE.MathUtils.lerp(f.s0.phi, f.s1.phi, k), f.s0.theta + f.turn * k).add(r.c.target); camera.position.y += Math.sin(k * Math.PI) * f.p0.distanceTo(f.p1) * 0.05; if (f.v0 !== f.v1) { camera.fov = THREE.MathUtils.lerp(f.v0, f.v1, k); camera.updateProjectionMatrix(); } if (f.t >= 1) r.fly = null; } else r.idle += dt;
-    ride(r, world, camera, dt); r.c.autoRotate = motion && !sel.eq && !eye && !r.on && r.idle > 9; r.c.autoRotateSpeed = 0.28; r.c.update(); const low = world.bench.on ? 0.3 : 1.6; if (camera.position.y < low) camera.position.y = low;
+    if (r.air) { r.air.t += dt; if (r.air.at(r.air.t, camera.position, r.c.target)) { r.air = null; r.idle = 0; r.land?.(null); } }
+    else if (f) { f.t = Math.min(1, f.t + dt / f.dur); const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2; r.c.target.lerpVectors(f.t0, f.t1, k); camera.position.setFromSphericalCoords(THREE.MathUtils.lerp(f.s0.radius, f.s1.radius, k), THREE.MathUtils.lerp(f.s0.phi, f.s1.phi, k), f.s0.theta + f.turn * k).add(r.c.target); camera.position.y += Math.sin(k * Math.PI) * f.hop; if (f.v0 !== f.v1) { camera.fov = THREE.MathUtils.lerp(f.v0, f.v1, k); camera.updateProjectionMatrix(); } if (f.t >= 1) r.fly = null; } else r.idle += dt;
+    ride(r, world, camera, dt); r.c.autoRotate = motion && !sel.eq && !eye && !r.on && !r.air && !r.stand && r.idle > 9; r.c.autoRotateSpeed = 0.28; r.c.update(); const low = world.bench.on ? 0.3 : 1.6; if (camera.position.y < low) camera.position.y = low;
     // Depth precision follows the distance: thin plates close up, road markings from far away.
     const near = THREE.MathUtils.clamp(camera.position.distanceTo(r.c.target) * 0.012, 0.15, 5); if (Math.abs(near - camera.near) > camera.near * 0.15) { camera.near = near; camera.updateProjectionMatrix(); } return r.c.target;
   };
@@ -63,10 +68,10 @@ function ride(r, world, camera, dt) {
   if (r.near > 0.01) { r.near *= Math.exp(-dt * 1.4); d.copy(camera.position).sub(at); const l = d.length(); if (l > 30) camera.position.copy(at).add(d.multiplyScalar((30 + (l - 30) * Math.exp(-dt * 2.6)) / l)); }
 }
 
-function Scene({ world, state, labels, plates, nav, eyes, onPick, onTruck, onHover, quality, onSlow, tour, shot }) {
+function Scene({ world, state, labels, plates, nav, eyes, onPick, onTruck, onHover, onLand, quality, tour, shot }) {
   const { gl, scene, camera, size, advance } = useThree(); const m = world.mood; const q = QUALITY[quality]; const aoPass = useRef(null);
   useEffect(() => { world.set(state); }, [world, state]); // before the rig, which asks the world where to stand
-  const step = useRig(world, state.sel, state.motion, tour, state.view === 'explode' ? 1 : state.view === 'parts' ? 2 + Math.round((state.apart ?? 1) * 4) : 0, !!state.lift, state.eye || null, world.real && state.answer ? (state.answer.link ? 2 : 1) : 0);
+  const step = useRig(world, state.sel, state.motion, tour, state.view === 'explode' ? 1 : state.view === 'parts' ? 2 + Math.round((state.apart ?? 1) * 4) : 0, !!state.lift, state.eye || null, world.real && state.answer ? (state.answer.link ? 2 : 1) : 0, state.stand || null, onLand);
   useEffect(() => {
     const pm = new THREE.PMREMGenerator(gl); const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), skyMaterial(m, true)); const room = new THREE.Scene(); room.add(dome); const env = pm.fromScene(room, 0.02, 0.1, 100); dome.geometry.dispose(); dome.material.dispose(); scene.environment = env.texture; scene.environmentIntensity = m.env; scene.fog = new THREE.Fog(m.fog, m.fogNear, m.fogFar); scene.background = m.fog;
     gl.localClippingEnabled = true; gl.toneMapping = THREE.AgXToneMapping; gl.toneMappingExposure = m.exposure; gl.shadowMap.type = THREE.PCFSoftShadowMap; pm.dispose();
@@ -97,7 +102,7 @@ function Scene({ world, state, labels, plates, nav, eyes, onPick, onTruck, onHov
   }, [gl, camera, world, ray]);
 
   const album = useMemo(() => new Album(world, CAMERAS), [world]); useEffect(() => { world.album = album; if (world.traffic.on) world.traffic.sim.album = album; return () => album.dispose(); }, [world, album]);
-  const last = useRef(null); const perf = useRef({ n: 0, sum: 0, warm: 0 }); const v = useMemo(() => new THREE.Vector3(), []);
+  const last = useRef(null); const v = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1); const target = step(dt); lift(camera, gl.domElement, state.lift, size, dt, state.motion); world.tick(dt, camera, target);
     const p = ptr.current; if (p.dirty && p.on && !p.down) { p.dirty = false; ray.setFromCamera(new THREE.Vector2(p.x, p.y), camera); let h = world.pick(ray); const q = world.lorry(ray, false); if (q) h = null; const id = q ? `lorry${q}` : h ? `${h.eq}|${h.cmp || ''}|${h.pc || ''}` : null; if (id !== last.current) { last.current = id; gl.domElement.style.cursor = h || q ? 'pointer' : ''; cb.current.onHover(h); } }
@@ -111,8 +116,6 @@ function Scene({ world, state, labels, plates, nav, eyes, onPick, onTruck, onHov
     if (album.tick(gl, scene, !!composer, state.sel.zone === 'gate')) world.traffic.tick(0, camera, world.state, ...world.posts);
     if (composer) composer.render(dt); else gl.render(scene, camera);
     placeLabels(labels.current, world, camera, size, v); placePlates(plates.current, labels.current, world, camera, size, v); placeEyes(eyes.current, world, camera, size, state.eye); placeNav(nav.current, camera, target, size, world.bench.on ? world.bench.def.mm / 1000 : 1);
-    // Step the quality down on slow machines, after a warm-up.
-    const f = perf.current; f.warm += 1; if (f.warm > 90 && document.visibilityState === 'visible') { f.sum += raw; f.n += 1; if (f.n === 60) { if (f.sum / 60 > 0.036) { onSlow(); f.warm = 0; } f.n = 0; f.sum = 0; } }
   }, 1);
   // Development only: lets a test drive frames by hand when the tab is in the background.
   useEffect(() => { if (process.env.NODE_ENV !== 'production') { let t = performance.now() / 1000; window.__twin = { world, gl, scene, camera, composer, album, step: (n = 60, dt = 0.05) => { for (let i = 0; i < n; i++) { t += dt; advance(t, true); } } }; } }, [world, gl, scene, camera, composer, album, advance]);
@@ -173,16 +176,16 @@ function placeNav(root, camera, target, size, unit) {
   if (root._k === key) return; root._k = key; root.querySelector('g').setAttribute('transform', `rotate(${turn})`); root.querySelector('i').style.width = `${px}px`; root.querySelector('b').textContent = m < 1 && unit !== 1 ? `${m * 1000} mm` : `${m} m`; root.classList.toggle('is-bench', unit !== 1);
 }
 
-export default function Twin3D({ equipment, type, plant, yard, dark, tokens, state, labels, onPick, onTruck, onSim, quality, onQuality, tour, shot }) {
+export default function Twin3D({ equipment, type, plant, yard, dark, tokens, state, labels, onPick, onTruck, onSim, onLand, quality, tour, shot }) {
   const world = useMemo(() => new World({ equipment, type, dark, tokens, plant, yard }), [plant, type, dark, tokens]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => world.dispose(), [world]); useEffect(() => { world.traffic.feed(yard); }, [world, yard]); useEffect(() => { onSim(world.traffic.on ? world.traffic.sim : null); return () => onSim(null); }, [world, onSim]);
-  const box = useRef(null); const plates = useRef(null); const nav = useRef(null); const eyes = useRef(null); const [hover, setHover] = useState(null); const [lorry, setLorry] = useState(null); const full = useMemo(() => ({ ...state, hover: hover?.eq || null, hoverPc: hover?.pc || null }), [state, hover]);
+  const box = useRef(null); const plates = useRef(null); const nav = useRef(null); const eyes = useRef(null); const [hover, setHover] = useState(null); const [lorry, setLorry] = useState(null); const full = useMemo(() => ({ ...state, hover: state.stand === 'fly' ? null : hover?.eq || null, hoverPc: hover?.pc || null }), [state, hover]);
   const lt = lorry != null && world.traffic.on ? world.traffic.sim.trucks.find((q) => q.id === lorry) : null; const free = yard?.freeMin || 120;
-  const he = hover && equipment.find((e) => e.id === hover.eq); const hc = he && hover.cmp && he.comps.find((c) => c.id === hover.cmp); const why = he && !hc && !he.comps.some((c) => c.signals.some((q) => q.rag === 'critical' || q.rag === 'warning')) ? labels.find((l) => l.eq === he.id)?.why : null; const hp = hc && hover.pc ? assemblyOf(he, hc.part)?.pieces.find((p) => p.id === hover.pc) : null;
+  const he = hover && state.stand !== 'fly' && equipment.find((e) => e.id === hover.eq); const hc = he && hover.cmp && he.comps.find((c) => c.id === hover.cmp); const why = he && !hc && !he.comps.some((c) => c.signals.some((q) => q.rag === 'critical' || q.rag === 'warning')) ? labels.find((l) => l.eq === he.id)?.why : null; const hp = hc && hover.pc ? assemblyOf(he, hc.part)?.pieces.find((p) => p.id === hover.pc) : null;
   return (
     <>
       <Canvas shadows dpr={[1, QUALITY[quality].dpr]} camera={{ fov: FOV, near: 1, far: 3600, position: [300, 260, 420] }} gl={{ antialias: quality === 'lite', powerPreference: 'high-performance', preserveDrawingBuffer: false }}>
-        <Scene world={world} state={full} labels={box} plates={plates} nav={nav} eyes={eyes} onPick={onPick} onTruck={onTruck} onHover={setHover} quality={quality} onSlow={() => onQuality(quality === 'high' ? 'balanced' : 'lite', true)} tour={tour} shot={shot} />
+        <Scene world={world} state={full} labels={box} plates={plates} nav={nav} eyes={eyes} onPick={onPick} onTruck={onTruck} onHover={setHover} onLand={onLand} quality={quality} tour={tour} shot={shot} />
       </Canvas>
       <div className="dt-labels" ref={box} hidden={!!state.eye}>
         {labels.map((l) => (

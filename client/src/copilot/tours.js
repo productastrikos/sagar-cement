@@ -7,6 +7,8 @@ import { byText, kpiCard, buildFullTour, ifEnabled } from '@astrikos/sia-copilot
 
 const panel = (title) => () => { const t = byText('.panel-title', title)(); return t ? t.closest('.astk-panel') : null; };
 const btn = (text) => byText('button', text);
+// The twin opens on Gudipadu, but a person can pick another site and a plant manager is fixed to theirs: say the one on screen.
+const twinSite = () => document.querySelector('.dt-site select')?.selectedOptions[0]?.text || 'the plant';
 
 export const TOURS = {
   overview: {
@@ -38,7 +40,7 @@ export const TOURS = {
     title: 'Digital twin & asset health', blurb: 'The plant as one live AI model, and which machine fails next',
     steps: [
       { path: '/twin', title: 'A live twin of the plant', target: '.twin-story', optional: true,
-        say: 'This is the digital twin of Mattampally, Sagar’s flagship integrated plant. Every zone is coloured from live KPIs, and the moving packets show material flowing from the quarry through the kiln to the trucks.' },
+        say: () => `This is the digital twin of ${twinSite()}. Every zone is coloured from live KPIs, and the moving packets show material flowing from the quarry through the kiln to the trucks.` },
       { target: panel('AI across'), title: 'AI in every zone', optional: true,
         say: 'The violet chips mark where an AI model is running — soft sensors, forecasters, optimisers and vision. This panel counts them and shows the rupees at stake in the advisories they raised.' },
       { target: btn('Walk the process'), click: 'after', title: 'How Sagar makes cement', optional: true,

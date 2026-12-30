@@ -86,13 +86,18 @@ const HASH = 'float qh(float n){ return fract(sin(n*12.9898)*43758.5453); }';
 const PLACE = `attribute vec3 mid; attribute float card; attribute vec4 aS; attribute vec4 aK; uniform vec3 uEye; uniform float uT; uniform vec2 uSpan; varying float vAo; ${HASH}
   vec3 spray(vec3 corner){ vec3 at=instanceMatrix[3].xyz; float d=distance(at,uEye)+qh(aK.x*7.0)*14.0; float show=step(uSpan.x,d)*step(d,uSpan.y); float a=qh(card*1.71+aK.x*91.3); float b=qh(card*3.17+aK.x*17.7); float e=qh(card*5.31+aK.x*53.1); show*=step(aK.w,e*0.999);
     vec3 c=mid; float th=atan(c.z,c.x); float lobe=1.0+0.24*sin(th*2.0+aK.x*40.0)+0.18*sin(th*5.0+aK.x*77.0+c.y*3.0); float wy=max(0.1,1.0-aS.w*c.y)*lobe; vec3 p=vec3(c.x*aS.x*wy,aS.z+aS.y*(1.0+c.y*(0.86+0.28*a)),c.z*aS.x*wy); p+=(vec3(a,b,e)-0.5)*vec3(aS.x,aS.y,aS.x)*0.42; if(aK.y>4.5&&aK.y<5.5){ p=vec3(c.x*aS.x*0.75,aK.z*0.42,c.z*aS.x*0.75); float an=card*2.4+aK.x*6.0; corner=vec3(cos(an)*(uv.x-0.5),uv.y-0.5,sin(an)*(uv.x-0.5)); } p.xz+=vec2(sin(uT*1.1+at.x*0.13+p.y*0.4),cos(uT*0.9+at.z*0.11+p.y*0.5))*0.018*p.y;
-    vAo=mix(0.5,1.0,smoothstep(-1.0,0.75,c.y)*0.62+0.38*length(c)); return (p+corner*aK.z*(0.72+0.56*b))*show; }`;
+    vAo=mix(0.5,1.0,smoothstep(-1.0,0.75,c.y)*0.62+0.38*length(c)); float face=1.0;
+    #ifdef LEAF_LIT
+      // A spray seen on its edge is only a sliver. In a real crown its leaves point every way, so there is no such sliver: fold it away.
+      if(aK.y<4.5||aK.y>5.5){ vec3 to=uEye-(instanceMatrix*vec4(p,1.0)).xyz; face=smoothstep(0.05,0.3,abs(dot(normalize(mat3(instanceMatrix)*normal),normalize(to)))); }
+    #endif
+    return (p+corner*aK.z*(0.72+0.56*b)*face)*show; }`;
 const MATT = '#include <lights_physical_fragment>\nmaterial.specularColor=vec3(0.0); material.specularF90=0.0;';
 /** Light that finds its way through a crown, so its shaded side is dark green and not black. */
 const THROUGH = '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(0.13,0.135,0.12);';
 const patch = (s, span, lit) => {
   Object.assign(s.uniforms, eye, { uSpan: { value: span } });
-  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <uv_vertex>', `#include <uv_vertex>\nvec2 tq=vec2(mod(aK.y,${COLS}.0),floor(aK.y/${COLS}.0)); vMapUv=(tq+vec2(uv.x,1.0-uv.y))/vec2(${COLS}.0,${ROWS}.0);`).replace('#include <begin_vertex>', 'vec3 transformed=spray(position);');
+  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${lit ? '#define LEAF_LIT\n' : ''}${PLACE}`).replace('#include <uv_vertex>', `#include <uv_vertex>\nvec2 tq=vec2(mod(aK.y,${COLS}.0),floor(aK.y/${COLS}.0)); vMapUv=(tq+vec2(uv.x,1.0-uv.y))/vec2(${COLS}.0,${ROWS}.0);`).replace('#include <begin_vertex>', 'vec3 transformed=spray(position);');
   if (lit) { s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3(mid.x,mid.y*0.75+0.62,mid.z)+normal*0.35);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAo;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.0; vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vAo*3.1;').replace('#include <lights_physical_fragment>', MATT).replace('#include <lights_fragment_end>', THROUGH); }
 };
 let leaves = null; const leafMap = () => leaves || (leaves = foliage());
@@ -105,6 +110,8 @@ function crown(n, size, seed) {
   for (let i = 0; i < n; i++) { const y = 1 - (2 * (i + 0.5)) / n; const a = i * 2.39996 + r(); const h = Math.sqrt(1 - y * y); const k = i % 4 === 3 ? 0.35 + 0.35 * r() : 0.74 + 0.26 * r(); c.set(Math.cos(a) * h * k, y * k, Math.sin(a) * h * k); const up = c.clone().add(v.set((r() - 0.5) * 0.9, 0.3 + (r() - 0.5) * 0.9, (r() - 0.5) * 0.9)).normalize(); const side = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).cross(up).normalize(); q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, side.clone().cross(up))); const nn = v.set(0, 0, 1).applyQuaternion(q).clone(); if (nn.dot(c) < 0) nn.negate(); const b = P.length / 3; const s = size * (0.8 + 0.4 * r()); for (const [px, py] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set(px * s * 0.5, py * s * 0.5, 0).applyQuaternion(q); P.push(v.x, v.y, v.z); N.push(nn.x, nn.y, nn.z); U.push(px * 0.49 + 0.5, py * 0.49 + 0.5); C.push(c.x, c.y, c.z); D.push(i + 1); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   const g = new THREE.BufferGeometry(); for (const [k, a, m] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['mid', C, 3], ['card', D, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, m)); g.setIndex(I); return g;
 }
+/** How large the sprays of a crown must be to close it: they grow with its skin, so a tall narrow crown is as full as a round one. */
+const fill = (w, h) => THREE.MathUtils.clamp(Math.sqrt(12.566 * ((2 * (w * h) ** 1.6 + (w * w) ** 1.6) / 3) ** 0.625) / 8.7, 0.62, 1.7);
 /** A stem with forks reaching into the crown, 1 unit tall. */
 function stem(forks, seg) {
   const r = rng('stem'); const P = []; const N = []; const I = []; const limb = (a, b, r0, r1) => { const A = new THREE.Vector3(...a); const B = new THREE.Vector3(...b); const d = B.clone().sub(A).normalize(); const u = new THREE.Vector3(0, 0, 1).cross(d).normalize(); if (u.lengthSq() < 0.1) u.set(1, 0, 0); const w = d.clone().cross(u); const o = P.length / 3; for (const [c, q] of [[A, r0], [B, r1]]) for (let i = 0; i < seg; i++) { const t = (i / seg) * TAU; const n = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w, Math.sin(t)); P.push(c.x + n.x * q, c.y + n.y * q, c.z + n.z * q); N.push(n.x, n.y, n.z); } for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; I.push(o + i, o + j, o + seg + i, o + seg + i, o + j, o + seg + j); } };
@@ -119,15 +126,15 @@ function stem(forks, seg) {
  */
 export function vegetation(m, list, { cell = 260 } = {}) {
   const g = new THREE.Group(); const dark = m.soil < 1; const r = rng('veg');
-  /* Three pictures of each plant, by distance: [sprays, spray size, from, to, how much of a leaf's edge is cut]. */
-  const TIER = { tree: [[22, 2.4, 160, 1e9, 0.24], [64, 1.5, 62, 160, 0.32], [170, 1.05, -1, 62, 0.42]], low: [[7, 2, 105, 1e9, 0.24], [18, 1.3, 38, 105, 0.32], [44, 0.9, -1, 38, 0.42]] };
+  /* Pictures of each plant, by distance; a tree right beside the camera has a fourth, with leaves of their real size: [sprays, spray size, from, to, how much of a leaf's edge is cut]. */
+  const TIER = { tree: [[22, 2.4, 160, 1e9, 0.24], [64, 1.5, 62, 160, 0.32], [215, 1, 27, 62, 0.42], [430, 0.64, -1, 27, 0.42]], low: [[7, 2, 105, 1e9, 0.24], [18, 1.3, 38, 105, 0.32], [44, 0.9, -1, 38, 0.42]] };
   const make = {}; for (const k of ['tree', 'low']) make[k] = TIER[k].map(([n, size, from, to, cut], i) => ({ geo: crown(n, size, `${k}${i}`), mat: leafMats(new THREE.Vector2(from, to), cut), reach: i ? to + 16 : 0 }));
   const bark = new THREE.MeshStandardMaterial({ color: colorOf('trunk'), roughness: 1 }); const forked = stem(5, 7); const plain = stem(0, 4);
   // Each plant is worked out once, then goes into a wide block for the far picture and a small one for the near.
   const M = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(); const S = new THREE.Vector3(); const T = new THREE.Vector3(); const col = new THREE.Color(); const wide = new Map(); const tight = new Map(); const near = [];
   const file = (map, key, q) => { if (!map.has(key)) map.set(key, []); map.get(key).push(q); };
   for (const [x, y, z, s, kind, u] of list) {
-    const [w, h, b, tp, tile, size, gap, hue, sat, lit, lean] = KIND[kind]; const type = LOW.has(kind) ? 'low' : 'tree'; const a = r(); const c = r(); const k = 0.84 + 0.32 * a; const q = { p: [x, y, z], s: [w * (0.8 + 0.4 * c), h * k, b, tp + (c - 0.5) * 0.16], k: [u, tile, size * (type === 'tree' ? Math.max(0.62, w / 2.7) : 1), gap * (0.5 + a)] };
+    const [w, h, b, tp, tile, size, gap, hue, sat, lit, lean] = KIND[kind]; const type = LOW.has(kind) ? 'low' : 'tree'; const a = r(); const c = r(); const k = 0.84 + 0.32 * a; const q = { p: [x, y, z], s: [w * (0.8 + 0.4 * c), h * k, b, tp + (c - 0.5) * 0.16], k: [u, tile, size * (type === 'tree' ? fill(w, h) : 1), gap * (0.5 + a)] };
     q.m = M.compose(T.set(x, y, z), Q.setFromEuler(E.set((r() - 0.5) * lean * 2, u * TAU, (r() - 0.5) * lean * 2)), S.setScalar(s)).toArray(); if (type === 'tree') q.t = M.compose(T, Q, S.set(s * (0.7 + 0.32 * w), s * (b + h * 1.7), s * (0.7 + 0.32 * w))).toArray();
     q.c = col.copy(hsl(hue + (c - 0.5) * 26 + (r() - 0.5) * 8, sat * (0.75 + 0.5 * r()), lit * (0.78 + 0.5 * a))).multiplyScalar(dark ? 0.95 : 1.2).toArray(); const out = Math.max(Math.abs(x), Math.abs(z + 100)) > 560 ? 2.5 : 1; file(wide, `${type}|${out}|${Math.floor(x / (cell * out))}|${Math.floor(z / (cell * out))}`, q); file(tight, `${type}|${Math.floor(x / 56)}|${Math.floor(z / 56)}`, q);
   }
@@ -135,7 +142,7 @@ export function vegetation(m, list, { cell = 260 } = {}) {
     const n = L.length; const A = (k, d) => new THREE.InstancedBufferAttribute(Float32Array.from(L.flatMap((q) => q[k])), d); const box = new THREE.Box3(); L.forEach((q) => box.expandByPoint(T.fromArray(q.p))); const bound = new THREE.Sphere(box.getCenter(new THREE.Vector3()), box.getSize(T).length() / 2 + 10); box.expandByScalar(4);
     for (const [geo, mm, mtx, leafy] of [[src, mat, A('m', 16), true], ...(trunk ? [[trunk, [bark], A('t', 16), false]] : [])]) { const q = new THREE.BufferGeometry(); for (const k of Object.keys(geo.attributes)) q.setAttribute(k, geo.attributes[k]); q.setIndex(geo.index); if (leafy) { q.setAttribute('aS', A('s', 4)); q.setAttribute('aK', A('k', 4)); } q.boundingSphere = bound; const o = new THREE.InstancedMesh(q, mm[0], 0); o.instanceMatrix = mtx; o.count = reach ? 0 : n; if (leafy) { o.instanceColor = A('c', 3); o.customDepthMaterial = mm[1]; } o.boundingSphere = bound; o.castShadow = leafy || !!reach; o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.leaf = leafy; if (reach) { o.visible = false; near.push([o, box, reach, n]); } g.add(o); }
   };
-  for (const [map, tiers] of [[wide, [0]], [tight, [1, 2]]]) for (const [k, L] of map) { const t = k.split('|')[0]; for (const i of tiers) { const q = make[t][i]; block(L, q.geo, q.mat, t === 'tree' && (i ? i === 2 && forked : plain), q.reach); } }
+  for (const [map, tiers] of [[wide, [0]], [tight, [1, 2, 3]]]) for (const [k, L] of map) { const t = k.split('|')[0]; for (const i of tiers) { if (!make[t][i]) continue; const q = make[t][i]; block(L, q.geo, q.mat, t === 'tree' && (i ? i === 2 && forked : plain), q.reach); } }
   const p = new THREE.Vector3(); const last = new THREE.Vector3(1e6, 0, 0);
   g.userData.tick = (camera, time) => { p.setFromMatrixPosition(camera.matrixWorld); eye.uEye.value.copy(p); eye.uT.value = time; let some = false; for (const [o, box, R, n] of near) { const v = box.distanceToPoint(p) < R; if (o.visible !== v) { o.visible = v; o.count = v ? n : 0; } some = some || v; } if (some && last.distanceTo(p) > 9) { last.copy(p); return true; } return false; };
   // Nothing here ever moves, so its thousands of blocks are placed once and not looked at again each frame.

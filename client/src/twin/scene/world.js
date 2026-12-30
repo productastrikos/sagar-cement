@@ -6,6 +6,7 @@ import { Kit, surfaces } from './kit';
 import { builderOf, siteOf } from './builders';
 import { connectors, buildConnectors, buildSite } from './site';
 import { Staff } from './staff';
+import { crew } from './crew';
 import { Fleet, prepare } from './trucks';
 import { mood, skyMaterial, tokenColor, colorOf, infrared, RUST, BARE } from './materials';
 import { detailed, infra, irGroup, losing, showing, weather } from './detail';
@@ -42,6 +43,7 @@ export class World {
     // A stopped machine sends rings of light over the ground, so it is found at once from any side.
     this.alarm = new THREE.Mesh(new THREE.RingGeometry(0.968, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.c.critical, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); this.alarm.renderOrder = 3; this.alarm.visible = false; this.alarm2 = this.alarm.clone(); this.alarm2.material = this.alarm.material.clone(); this.root.add(this.alarm, this.alarm2);
     this.root.updateMatrixWorld(true); this.traffic.settle(this.root, (o) => o === this.sky || o === this.bench.root);
+    { const c = crew([...this.handles.values()], this.traffic.sim?.lanes, this.root, (o) => o === this.sky || o === this.bench.root || o === this.staff?.group); this.open = c.open; if (this.staff) this.staff.crew = c.list; }
     for (const h of this.handles.values()) this.footprint(h);
     this.shadowDirty = 3;
   }
@@ -62,7 +64,7 @@ export class World {
 
   addEquipment(eq) {
     const make = builderOf(eq); if (!make) return;
-    const K = new Kit(); const api = make(K, eq); const mats = surfaces(); const move = { value: 0 }; mats.belt = detailed(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), { move }); const built = K.finish(mats); K.built = built;
+    const K = new Kit(); K.earth = true; const api = make(K, eq); const mats = surfaces(); const move = { value: 0 }; mats.belt = detailed(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), { move }); const built = K.finish(mats); K.built = built;
     const own = api.own || []; const root = built.root; root.position.set(eq.at.x, 0, eq.at.z); const ry = eq.at.ry || 0; root.rotation.y = ry;
     const all = new Set(); root.traverse((o) => { if (o.material) { all.add(o.material); if (o.userData.own && o.isMesh && !o.userData.inner && !o.material.isMeshBasicMaterial && !o.userData.flat) o.castShadow = true; } });
     all.forEach((x) => { x.userData.o = x.opacity; x.userData.tr = x.transparent; x.userData.dw = x.depthWrite; });
@@ -92,7 +94,7 @@ export class World {
     const { flow, trace, layers, motion } = this.state; const on = layers.flow !== false && !quiet && !this.ir;
     for (const L of this.lanes) {
       const f = flow.find((x) => x.from === L.c.from && x.to === L.c.to); const bad = f && f.state !== 'normal'; const rate = this.state.rates?.[L.c.to] ?? 1; const traced = this.asked?.link ? this.asked.link(L.c) : trace ? trace.has(L.c.from) && trace.has(L.c.to) : null; const col = traced ? this.c.accent : bad ? this.c[f.state] : null;
-      if (L.belt) { if (motion) L.move.value = (L.move.value + dt * 2 * rate) % 13; L.mat.emissive.copy(col || this.c.none); L.mat.emissiveIntensity = on && col ? (traced ? 0.75 : 0.4) : 0; } else { const u = L.mat.uniforms; L.mat.visible = on; u.c.value.copy(col || this.c.teal); u.a.value = (traced === false ? 0.04 : col ? 0.75 : 0.26) * this.linkGhost; if (motion) u.t.value = (u.t.value + dt * 0.45 * rate) % 1; }
+      if (L.belt) { if (motion) L.move.value = (L.move.value + dt * 2 * rate) % 13; L.mat.emissive.copy(col || this.c.none); L.mat.emissiveIntensity = on && col ? (traced ? 0.75 : 0.4) : 0; } else { const u = L.mat.uniforms; L.mat.visible = on; u.c.value.copy(col || this.c.teal); u.a.value = (traced === false ? 0.04 : col ? 0.75 : 0.15) * this.linkGhost; if (motion) u.t.value = (u.t.value + dt * 0.45 * rate) % 1; }
     }
   }
   /** Gas and solids moving inside the opened machine. */
@@ -108,11 +110,24 @@ export class World {
     S.list.forEach((p, i) => { if (this.state.motion && !stop) p.u = (p.u + dt * p.st.speed * p.v) % 1; const k = p.u * 60; const a = Math.floor(k); const f = k - a; const q = p.pts[a]; const w = p.pts[Math.min(60, a + 1)]; const an = p.a + (p.st.kind === 'gas' ? this.time * (p.st.swirl ? 2.4 : 0.8) + p.u * 9 : 0); P[i * 3] = o.x + q.x + (w.x - q.x) * f + Math.cos(an) * p.d; P[i * 3 + 1] = o.y + q.y + (w.y - q.y) * f + Math.sin(an * 1.7) * p.d * 0.3; P[i * 3 + 2] = o.z + q.z + (w.z - q.z) * f + Math.sin(an) * p.d; A.size.array[i] = p.s * Math.min(1, p.u * 12, (1 - p.u) * 12); const c = p.st.color(p.u); C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b; });
     A.position.needsUpdate = true; A.tone.needsUpdate = true; A.size.needsUpdate = true;
   }
+  /**
+   * What leaves a machine for the air: api.plume = [x, y, z, size, dust?]. Steam and flue gas rise, lean with the wind and thin out;
+   * dust (1) hangs low over the place where stone falls. Each puff is lit by the same sun as the plant. Nothing is added to the air in between.
+   */
   plumes() {
-    const o = []; const seed = []; const rad = []; const r = rng('plume'); for (const h of this.handles.values()) for (const [x, y, z, q] of h.api.plume || []) for (let i = 0; i < 46; i++) { o.push(...this.spot(h, [x, y, z]).toArray()); seed.push(r(), r()); rad.push(q); }
-    if (!o.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 2)); g.setAttribute('rad', new THREE.Float32BufferAttribute(rad, 1));
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, c: { value: colorOf('white', this.dark ? 0.55 : 1) }, px: { value: 900 } }, vertexShader: 'attribute vec2 seed; attribute float rad; uniform float t; uniform float px; varying float a; void main(){ float g=fract(seed.x+t*0.055*(0.8+seed.y*0.4)); vec3 p=position; p.y+=g*rad*16.0; p.x+=g*g*rad*17.0+(seed.y-0.5)*rad*(0.6+g*4.0); p.z+=sin(seed.x*40.0)*rad*(0.4+g*2.4); a=smoothstep(0.0,0.08,g)*(1.0-g)*(1.0-g); vec4 mv=modelViewMatrix*vec4(p,1.0); gl_PointSize=px*rad*(1.5+g*7.0)/-mv.z; gl_Position=projectionMatrix*mv; }', fragmentShader: 'uniform vec3 c; varying float a; void main(){ float d=1.0-smoothstep(0.0,0.5,length(gl_PointCoord-0.5)); gl_FragColor=vec4(c,d*d*a*0.3); }' });
-    this.plume = new THREE.Points(g, m); this.plume.frustumCulled = false; this.root.add(this.plume);
+    const P = []; const seed = []; const kind = []; const r = rng('plume'); this.vents = []; for (const h of this.handles.values()) for (const [x, y, z, q, dust = 0] of h.api.plume || []) { const n = dust ? 26 : Math.round(34 + 14 * Math.min(q, 2)); this.vents.push({ id: h.eq.id, from: P.length / 3, n, on: 1 }); const at = this.spot(h, [x, y, z]).toArray(); for (let i = 0; i < n; i++) { P.push(...at); seed.push((i + r() * 0.8) / n, r()); kind.push(q, dust, 1); } }
+    if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 2)); g.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 3)); const m0 = this.mood; const k = this.dark ? 1 : 0.62;
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, c: { value: colorOf('white') }, px: { value: 900 }, sun: { value: this.sunDir }, sunC: { value: m0.sun.clone().multiplyScalar(m0.sunI * 0.1 * k) }, sky: { value: m0.hemiSky.clone().multiplyScalar(0.34 * k) }, dust: { value: colorOf('limestone') }, uDet: weather.uDet },
+      vertexShader: `attribute vec2 seed; attribute vec3 kind; uniform float t; uniform float px; varying float a; varying float d; varying vec3 q; void main(){ d=kind.y; float r=kind.x; float g=fract(seed.x+t*mix(0.042,0.07,d)); vec3 p=position; float w=g*g;
+        p.y+=r*mix(g*19.0-w*5.0-0.9,g*1.7,d); p.x+=r*mix(w*17.0,g*6.5,d)+(seed.y-0.5)*r*(0.5+g*mix(4.2,3.0,d)); p.z+=sin(seed.x*41.0+t*0.13)*r*(0.35+g*2.2)-r*w*4.0;
+        a=smoothstep(0.0,mix(0.06,0.16,d),g)*pow(1.0-g,mix(1.7,1.4,d))*kind.z; q=vec3(seed*7.0,g*0.32+seed.y); vec4 mv=modelViewMatrix*vec4(p,1.0); float s=r*mix(1.7+g*8.2,1.6+g*4.6,d); a*=smoothstep(s*0.6,s*1.9,-mv.z); gl_PointSize=px*s/-mv.z; gl_Position=projectionMatrix*mv; }`,
+      fragmentShader: `uniform sampler2DArray uDet; uniform vec3 c; uniform vec3 dust; uniform vec3 sun; uniform vec3 sunC; uniform vec3 sky; varying float a; varying float d; varying vec3 q; void main(){ vec2 v=gl_PointCoord-0.5; float r=length(v)*2.0; if(r>1.0) discard; vec4 n=texture(uDet,vec3(v*q.z+q.xy,15.0)); vec4 f=texture(uDet,vec3(v*q.z*2.6+q.yx,15.0)); float b=n.r*0.6+f.g*0.4; float e=smoothstep(1.0,0.05,r+(b-0.5)*1.5); if(e*a<0.004) discard;
+        vec3 nn=normalize(vec3(v.x*2.0+(n.g-0.5)*1.6,-v.y*2.0+(f.r-0.5)*1.6,0.75)); float l=clamp(dot(nn,normalize(mat3(viewMatrix)*sun))*0.6+0.5,0.0,1.0); vec3 k=mix(c,dust,d); gl_FragColor=vec4(k*(sunC*(0.25+l)+sky*(0.8+0.4*nn.y)),e*a*mix(0.42,0.3,d)); }` });
+    this.plume = new THREE.Points(g, m); this.plume.frustumCulled = false; this.plume.renderOrder = 4; this.root.add(this.plume);
+  }
+  /** A machine that stands still gives off nothing. */
+  breathe(live) {
+    if (!this.plume) return; const K = this.plume.geometry.attributes.kind; for (const v of this.vents) { const on = live[v.id]?.stopped ? 0 : 1; if (on === v.on) continue; v.on = on; for (let i = v.from; i < v.from + v.n; i++) K.setZ(i, on); K.needsUpdate = true; }
   }
   makeProbe() { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 10, 60), new THREE.MeshBasicMaterial({ color: this.c.accent, depthTest: false, transparent: true })); m.rotation.y = Math.PI / 2; m.visible = false; m.renderOrder = 20; this.root.add(m); return m; }
 
@@ -120,11 +135,12 @@ export class World {
   set(next) {
     const p = this.state; this.state = { ...p, ...next }; const s = this.state; this.takeApart(); this.thermalView(!!s.layers.heat && !this.bench.on); this.answer(!this.ir && !this.bench.on ? s.answer : null);
     if (p.sel?.eq !== s.sel?.eq || p.sel?.cmp !== s.sel?.cmp || p.view !== s.view) this.highlight();
+    this.breathe(s.live);
     for (const h of this.handles.values()) {
       const st = s.live[h.eq.id] || {}; const key = `${Math.round(st.bzt || 0)}|${Math.round((st.shell || 0) * 2)}|${Math.round((st.redRiver || 0) / 2)}|${Math.round(st.level || 0)}|${st.stopped ? 1 : 0}`; const th = !!s.layers.heat; const wk = th ? `${key}|${Math.round((st.downH || 0) * 20)}` : '';
       if (h.liveKey !== key) { h.liveKey = key; h.api.recolor?.(st); }
       if (h.heatKey !== wk) { h.heatKey = wk; if (th) this.warm(h, st); h.api.paint?.(st, th, infrared, cooled(h.eq.model, st.downH || 0)); }
-      const rag = s.eqRags?.[h.eq.id] ?? s.rags[h.eq.zone]; const col = rag ? this.c[rag] : this.c.none; h.rag = rag; h.ring.material.color.copy(col); h.beam.visible = !!s.marks?.has(h.eq.id) && !s.sel.eq;
+      const rag = s.eqRags?.[h.eq.id] ?? s.rags[h.eq.zone]; const col = rag ? this.c[rag] : this.c.none; h.rag = rag; h.ring.material.color.copy(col); h.beam.visible = !!s.marks?.has(h.eq.id) && !s.sel.eq && !s.stand;
     }
   }
   /** The workbench stands in for the plant while a component is taken apart. */
