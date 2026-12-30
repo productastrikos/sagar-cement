@@ -11,7 +11,8 @@ codes), masked phone numbers, simulated routes and positions. Every API payload 
 | --- | --- |
 | `sim.js` | The world: vehicles, drivers, orders, trips, bays, work orders, stock. `createWorld()`, `step()`, `eta()`, `metrics()`, the live singleton (`init`, `tick`, `reset`). |
 | `data.js` | Static reference data: 12 destination cities, inbound sources, fleet plan (40 vehicles), the 11 lifecycle stages, name pools. |
-| `geo.js` | Deterministic road polylines between two places and the point a given distance along one. |
+| `geo.js` | Road routes between two places (read from `roadRoutes.json`) and the point a given distance along one. A return leg is the same route read backwards. |
+| `roadRoutes.json` | **Road geometry and distance for all 80 lanes** (6 plants × 12 destination cities, plus each plant's inbound material sources): about 340 KB, a few hundred points a route, built **once offline** by `scripts/buildFleetRoutes.js` from the public OSRM routing service (© OpenStreetMap contributors, ODbL). The running app never calls a routing service. Distances are estimates, not GPS. |
 | `views.js` | Read-only API shapes (trip, vehicle, order, loading bay, maintenance). |
 | `kpis.js` | Nine KPIs in the registry's contract (loaded by `kpi/registry.js`). |
 | `index.js` | The Express router, mounted at `/api/fleet` behind `requireAuth`. |
@@ -51,7 +52,7 @@ codes), masked phone numbers, simulated routes and positions. Every API payload 
   and an actual duration. Loading needs a free bay of the right kind; a truck that waits for one shows
   it as a delayed tare stage. Tippers run the same machine at the supplier's yard, then deliver to the
   plant.
-* **Position and ETA**: position is the distance driven along the simulated route; speed is the
+* **Position and ETA**: position is the distance driven along the **road route** (`roadRoutes.json`); speed is the
   vehicle's base speed times a smooth traffic factor (night is faster; a quarter of trips meet a jam).
   ETA is the planned remaining stages plus remaining km over a speed that reacts only slowly to a jam,
   so it only ever falls as a truck drives on. It carries a ± range and a `delayRisk` (low, medium,
@@ -106,3 +107,12 @@ the requests and their notifications.
   not weighted by plant capacity, so the card equals the sum of the rows.
 * The Yard & logistics page reads the fleet simulation for its loading bays (same trucks, same tonnes). Its truck counts (queue, inside,
   turnaround, dispatch rate) are for every carrier and stay the Yard's own; the fleet's are for the 40 tracked vehicles.
+
+## Road routes and speeds
+
+* **Rebuilding the routes** (only if a plant, city or source changes): `node scripts/buildFleetRoutes.js` from the repository root (Node 18+, needs internet). It is polite to the
+  public OSRM server (one request a second, a clear User-Agent, it stops on HTTP 429), resumes if stopped (`--force` refetches everything, `--only MTP>HYD` one pair, `--list` shows
+  the pairs) and rewrites `roadRoutes.json`. Commit the result. `GET /api/fleet/routes` serves the geometry to the map; `GET /api/fleet` carries the per-lane figures
+  (trips in the last 24 fleet hours, average duration, trucks on the road).
+* **Speeds**: a vehicle's planned loaded speed is 36–43 km/h (`baseSpeed`), and dispatch plans with `PLAN_KMH = 38`, including toll queues and short stops. Road distances are about 1.3
+  times the straight line, so a 220 km lane is about six hours. The on-time rate at the start is about 90%.

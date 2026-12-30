@@ -5,6 +5,7 @@
 const { byId } = require('../domain/plants');
 const { byKpi, DIMS } = require('./registry');
 const HIST = require('./history');
+const BLURBS = require('./blurbs'); // one plain line per KPI card
 const { forecast } = require('./forecast');
 const SC = require('../sim/scenarios');
 const { hrand, round, clamp, mean, HOUR, DAY } = require('../sim/util');
@@ -185,7 +186,7 @@ function card(id, filters = {}) {
   const a = mean(arr.slice(-w)); const p = mean(arr.slice(-2 * w, -w));
   const change = p ? ((a - p) / Math.abs(p)) * 100 : 0;
   return {
-    id, label: def.label, value: fmt(def, v), raw: v, unit: def.unit, foot, icon: def.icon, tone: def.tone, ai: !!def.ai,
+    id, label: def.label, blurb: BLURBS[id], value: fmt(def, v), raw: v, unit: def.unit, foot, icon: def.icon, tone: def.tone, ai: !!def.ai,
     rag: rag(def, v), filters,
     trend: Math.abs(change) >= 0.05 ? { change: round(change, 1), good: def.goodUp ? change > 0 : change < 0, cap: def.grain === 'rec' ? '30d avg vs prior' : '24h avg vs prior' } : null,
   };

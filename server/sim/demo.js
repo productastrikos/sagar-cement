@@ -40,6 +40,10 @@ function replay(key = DEFAULT.key, plant) {
   };
 }
 
+let seedOn = false;
+/** Start from the demo history (earlier approvals, a Fleet supervisor inbox with sample questions). Off for the unit self-tests; server/index.js turns it on. */
+function enableSeed(on = true) { seedOn = !!on; if (seedOn) require('./demoSeed').seed(); }
+
 let epoch = 0; // counts resets, so a screen can drop its own what-if state when the demo is reset
 
 /**
@@ -60,9 +64,11 @@ function reset({ stories = true } = {}) {
   FLOOR.reset(); // floor alerts are demo state too
   clearNotifications();
   if (stories) for (const [key, plant, line] of BOOT) { const s = SC.start(key, plant, line); s.startedAt -= 60000; s.level = 1; }
+  require('./demoSeed').dropSeededAudit(); // seeded audit rows belong to the history, which a reset replaces (or removes, with seeding off)
+  if (seedOn) require('./demoSeed').seed(); // after the clears above: the same simulated history, every time
   ADV.build();
   epoch += 1;
   return { ok: true, scenarios: stories ? BOOT.map(([key, plant]) => ({ key, plant })) : [] };
 }
 
-module.exports = { replay, reset, DEFAULT, BOOT, epoch: () => epoch };
+module.exports = { replay, reset, enableSeed, DEFAULT, BOOT, epoch: () => epoch };

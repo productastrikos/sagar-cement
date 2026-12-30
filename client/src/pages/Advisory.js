@@ -10,7 +10,7 @@ import { PLANT_NAME, fmtDateTime } from '../lib/format';
 import { kpisSection, tableSection, aiSection, plantFilter } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { AdvRow, SUPERVISOR_LINE, useApplyAdvisory } from '../components/Advisory';
-import { PageHeader, Panel, PageState, FilterBar, PlantSelect, SelectField, StatusChip, SEV_TONE, Empty, DownloadIcon, usePlantParam } from '../components/ui';
+import { PageHeader, Panel, PageState, FilterBar, PlantSelect, SelectField, StatusChip, SimHistoryChip, SEV_TONE, Empty, DownloadIcon, usePlantParam } from '../components/ui';
 
 const SEV_COLOR = { critical: 'var(--app-danger)', high: 'var(--app-warning)', medium: 'var(--app-info)', low: 'var(--app-text-faint)' };
 const DOMAIN_COLOR = { quality: 'var(--app-series-1)', process: 'var(--app-teal)', energy: 'var(--app-info)', data: 'var(--app-warning)' };
@@ -100,7 +100,7 @@ export default function Advisory() {
                 <thead><tr><th>ID</th><th>Time</th><th>Who</th><th>Action</th><th>Target</th></tr></thead>
                 <tbody>
                   {(audit.data?.audit || []).slice(0, 60).map((x) => (
-                    <tr key={x.id}><td className="mono">{x.id}</td><td>{fmtDateTime(x.ts)}</td><td>{x.user}<div className="faint small">{x.role}</div></td><td>{x.action}</td><td>{x.target}</td></tr>
+                    <tr key={x.id}><td className="mono">{x.id}</td><td>{fmtDateTime(x.ts)}</td><td>{x.user}<div className="faint small">{x.role}</div></td><td>{x.action}{x.seeded && <> <SimHistoryChip title="Seeded: a simulated earlier entry the demo starts with." /></>}</td><td>{x.target}</td></tr>
                   ))}
                   {!audit.data?.audit?.length && <tr><td colSpan={5}><div className="app-empty"><div className="app-empty-title">No decisions yet</div><div className="app-empty-text">Apply or dismiss an advisory and it is logged here.</div></div></td></tr>}
                 </tbody>

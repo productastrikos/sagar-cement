@@ -5,6 +5,9 @@ body {
   --tm-late: var(--app-danger);
   --tm-returning: var(--app-text-faint);
   --tm-delivered: var(--app-info);
+  --tm-lane: var(--app-accent);                 /* a route that has had trips in the last 24 fleet hours */
+  --tm-lane-idle: var(--app-text-faint);        /* a route with none */
+  --tm-select: color-mix(in srgb, var(--app-warning-soft) 50%, var(--app-danger-soft) 50%); /* the selected route and truck: orange, from the two status tokens */
 }
 
 .sim-chip { display:inline-flex; align-items:center; padding:2px 9px; border-radius:999px; background:var(--app-info-bg); color:var(--app-info); border:1px solid var(--app-info-border); font:700 10.5px 'Lato',sans-serif; letter-spacing:.02em; white-space:nowrap; }
@@ -16,23 +19,9 @@ body {
 .truck-map { position:relative; height:540px; border:1px solid var(--app-border); border-radius:12px; overflow:hidden; background:var(--app-surface-soft); }
 .tm-badge { position:absolute; top:10px; left:10px; z-index:500; padding:3px 10px; border-radius:999px; background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); font:700 11px 'Lato',sans-serif; color:var(--app-text); pointer-events:none; }
 .tm-foot { margin:8px 0 0; }
-.fleet-geo .tm-route { stroke:var(--app-text-muted); stroke-opacity:.6; stroke-width:2.5; fill:none; }
-.fleet-geo .tm-route.is-sel { stroke:var(--app-accent); stroke-opacity:1; stroke-width:3.5; }
-.tm-dest i { position:absolute; width:9px; height:9px; margin:-4.5px 0 0 -4.5px; box-sizing:border-box; border-radius:50%; border:2px solid var(--app-text-muted); background:var(--app-bg-elevated); }
-.tm-dest span { position:absolute; left:8px; top:0; transform:translateY(-50%); white-space:nowrap; font:600 11px 'Lato',sans-serif; color:var(--app-text); text-shadow:0 0 3px var(--app-bg-elevated), 0 0 6px var(--app-bg-elevated); }
-.tm-truck { --c:var(--tm-on_time); cursor:pointer; outline:none; transition:transform 5s linear; }
-.tm-truck.s-at_risk { --c:var(--tm-at_risk); }
-.tm-truck.s-late { --c:var(--tm-late); }
-.tm-truck.s-returning { --c:var(--tm-returning); }
-.tm-truck.s-delivered { --c:var(--tm-delivered); }
-.tm-truck i { display:grid; place-items:center; width:26px; height:26px; box-sizing:border-box; border-radius:50%; background:var(--c); border:2px solid var(--app-bg-elevated); box-shadow:var(--app-shadow-sm); }
-.tm-truck i svg { width:15px; height:15px; fill:var(--app-on-color); }
-.tm-truck.is-sel i, .tm-truck:focus-visible i { box-shadow:0 0 0 3px var(--app-accent); }
-.tm-truck:hover i { transform:scale(1.12); }
-.tm-truck.s-late i { animation:tm-pulse 1.8s ease-in-out infinite; }
-@keyframes tm-pulse { 50% { box-shadow:0 0 0 6px var(--app-danger-bg); } }
-@media (prefers-reduced-motion: reduce) { .tm-truck { transition:none; } .tm-truck.s-late i { animation:none; } }
 .tm-schematic { width:100%; height:100%; display:block; }
+.tm-sch-route { cursor:pointer; }
+.tm-sch-route.is-sel { stroke:var(--tm-select); stroke-width:4; opacity:1; }
 .tm-sch-bg { fill:var(--app-surface-soft); }
 .tm-sch-route { fill:none; stroke:var(--app-text-faint); stroke-width:2; opacity:.6; }
 .tm-sch-city { fill:var(--app-bg-elevated); stroke:var(--app-text-muted); stroke-width:1.5; }
@@ -179,3 +168,52 @@ body:has(.app-drawer) .fc-launch, body:has(.app-studio) .fc-launch, body:has(.ap
 /* Losses on the fleet pages (components/ui.js, Loss): a truck waiting for a bay, a delayed trip */
 .lc-delay.is-loss { color:var(--app-danger); background:var(--app-danger-bg); border-color:var(--app-danger-border); }
 .stage-dots .sd-note.is-loss { color:var(--app-danger); }
+
+/* Road map (MapLibre): layout, legend, lane panel, and the library's own controls in the app's theme */
+.tm-layout { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:14px; align-items:stretch; }
+.tm-layout .truck-map { min-width:0; }
+.truck-map .tm-gl { position:absolute; inset:0; }
+.tm-anchor { scroll-margin-top:12px; }
+@media (max-width: 1000px) { .tm-layout { grid-template-columns:minmax(0,1fr); } .truck-map { height:440px; } }
+.tm-badge { max-width:calc(100% - 70px); line-height:1.35; }
+.tm-legend { position:absolute; left:10px; bottom:34px; z-index:5; display:flex; flex-direction:column; gap:3px; max-width:230px; padding:8px 10px; border-radius:10px; background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-sm); font:600 11px 'Lato',sans-serif; color:var(--app-text); pointer-events:none; }
+.tm-leg-h { font:700 9.5px 'Lato',sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--app-text-faint); margin-top:2px; }
+.tm-leg-h:first-child { margin-top:0; }
+.tm-leg-i { display:flex; align-items:center; gap:7px; line-height:1.25; }
+.tm-leg-dot { flex:none; width:10px; height:10px; border-radius:50%; background:var(--c); border:2px solid var(--app-bg-elevated); box-shadow:0 0 0 1px var(--app-border-strong); box-sizing:content-box; }
+.tm-leg-dot.s-on_time { --c:var(--tm-on_time); } .tm-leg-dot.s-at_risk { --c:var(--tm-at_risk); } .tm-leg-dot.s-late { --c:var(--tm-late); } .tm-leg-dot.s-returning { --c:var(--tm-returning); } .tm-leg-dot.s-delivered { --c:var(--tm-delivered); }
+.tm-leg-line { flex:none; width:20px; height:0; border-top:3px solid var(--tm-lane); border-radius:2px; }
+.tm-leg-line.is-sel { border-top-color:var(--tm-select); }
+@media (max-width: 640px) { .tm-legend { flex-direction:row; flex-wrap:wrap; gap:3px 10px; max-width:calc(100% - 20px); padding:6px 8px; font-size:10px; bottom:26px; } .tm-leg-h, .tm-leg-i:nth-last-child(2) { display:none; } }
+.truck-map .maplibregl-ctrl-group { background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-sm); }
+.truck-map .maplibregl-ctrl-group button + button { border-top:1px solid var(--app-border); }
+body[data-theme='dark'] .truck-map .maplibregl-ctrl-icon { filter:invert(1); }
+.truck-map .maplibregl-ctrl-scale { background:var(--app-bg-elevated); color:var(--app-text-muted); border-color:var(--app-text-muted); font:600 10px 'Lato',sans-serif; }
+.truck-map .maplibregl-ctrl.maplibregl-ctrl-attrib { background:var(--app-bg-elevated); color:var(--app-text-muted); font:11px 'Lato',sans-serif; }
+.truck-map .maplibregl-ctrl.maplibregl-ctrl-attrib a, .truck-map .maplibregl-ctrl.maplibregl-ctrl-attrib a:visited { color:var(--app-accent); }
+.truck-map .maplibregl-ctrl-bottom-left, .truck-map .maplibregl-ctrl-bottom-right { z-index:4; }
+.truck-map .maplibregl-cooperative-gesture-screen { font-family:'Lato',sans-serif; }
+
+.lane-panel { display:flex; flex-direction:column; gap:12px; max-height:540px; overflow:auto; padding:14px; border-radius:12px; border:1px solid var(--app-border); background:var(--app-surface-soft); }
+.lane-panel.is-sel { border-color:var(--tm-select); box-shadow:inset 3px 0 0 var(--tm-select); }
+@media (max-width: 1000px) { .lane-panel { max-height:none; } }
+.lp-head { display:flex; flex-direction:column; gap:3px; }
+.lp-title { margin:0; font:700 15px/1.3 'Lexend Deca',sans-serif; color:var(--app-text); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.lp-od { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0; }
+.lp-od div { padding:7px 9px; border-radius:9px; background:var(--app-bg-elevated); border:1px solid var(--app-border-soft); min-width:0; }
+.lp-od dt { font:700 9.5px 'Lato',sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--app-text-faint); }
+.lp-od dd { margin:2px 0 0; font:700 13px 'Lato',sans-serif; color:var(--app-text); overflow-wrap:anywhere; }
+.lp-stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.lp-stat { display:flex; flex-direction:column; gap:1px; padding:8px 10px; border-radius:9px; background:var(--app-bg-elevated); border:1px solid var(--app-border-soft); min-width:0; }
+.lp-k { font:700 9.5px 'Lato',sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--app-text-faint); }
+.lp-v { font:700 16px 'Lexend Deca',sans-serif; color:var(--app-text); font-variant-numeric:tabular-nums; }
+.lp-s { font-size:10.5px; color:var(--app-text-muted); line-height:1.3; }
+.lp-sec-h { font:700 10.5px 'Lato',sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--app-text-muted); margin-bottom:6px; }
+.lp-lanes, .lp-trucks { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.lp-lane, .lp-truck { width:100%; display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:8px 10px; text-align:left; font:inherit; color:var(--app-text); cursor:pointer; background:var(--app-bg-elevated); border:1px solid var(--app-border-soft); border-radius:9px; }
+.lp-lane:hover, .lp-truck:hover { border-color:var(--app-accent-border); background:var(--app-accent-bg); }
+.lp-lane:focus-visible, .lp-truck:focus-visible { outline:2px solid var(--app-accent); outline-offset:1px; }
+.lp-lane-name { display:inline-flex; align-items:center; gap:5px; font-weight:700; font-size:12.5px; }
+.lp-truck.is-sel { border-color:var(--tm-select); box-shadow:0 0 0 1px var(--tm-select); }
+.lp-truck-top { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; }
+.lp-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:auto; }

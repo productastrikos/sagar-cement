@@ -7,7 +7,7 @@ import { MessageSquareText, X } from 'lucide-react';
 import { usePoll, useLive } from '../lib/live';
 import { post } from '../lib/api';
 import { Table } from '../components/factory';
-import { Callout, KV, PageHeader, PageState, Panel, Stat, StatusChip } from '../components/ui';
+import { Callout, KV, PageHeader, PageState, Panel, SimHistoryChip, Stat, StatusChip } from '../components/ui';
 import { SimChip } from './lib';
 import { FleetNote } from './parts';
 import { fmtWhen, openChat, outcomeOf } from './supervisorLib';
@@ -83,6 +83,7 @@ function RequestDrawer({ r, onClose, onDone }) {
           <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
             {r.status === 'awaiting' ? <StatusChip tone="warning">Awaiting supervisor</StatusChip> : <StatusChip tone={outcomeOf(r).tone}>{outcomeOf(r).label}</StatusChip>}
             {r.delayed && r.status === 'awaiting' && <StatusChip tone="danger">Delayed</StatusChip>}
+            {r.seeded && <SimHistoryChip title="A sample request the demo starts with. Not a real question." />}
             {!r.draft.answerable && <StatusChip tone="neutral">AI could not answer</StatusChip>}
           </div>
           <section className="td-sec">
@@ -158,6 +159,7 @@ function Inbox() {
                   <span className="si-chips">
                     {r.delayed && <StatusChip tone="danger">Delayed</StatusChip>}
                     {r.own && <StatusChip tone="info">Your own</StatusChip>}
+                    {r.seeded && <SimHistoryChip title="A sample request the demo starts with. Not a real question." />}
                     {!r.draft.answerable && <StatusChip tone="neutral">AI could not answer</StatusChip>}
                   </span>
                 </div>
@@ -174,7 +176,7 @@ function Inbox() {
         <Panel title="History" eyebrow="Decided requests · newest first">
           {data.history.length === 0 ? <div className="faint small">No requests decided yet.</div> : (
             <Table rowKey="id" rows={data.history} cols={[
-              { h: 'Request', render: (r) => <b className="mono nowrap">{r.id}</b> },
+              { h: 'Request', render: (r) => <><b className="mono nowrap">{r.id}</b>{r.seeded && <div><SimHistoryChip title="A sample request the demo starts with. Not a real question." /></div>}</> },
               { h: 'Requested by', render: (r) => r.requester.name },
               { h: 'Question', render: (r) => <span className="si-clip">{r.question}</span> },
               { h: 'Outcome', render: (r) => <StatusChip tone={outcomeOf(r).tone}>{outcomeOf(r).label}</StatusChip> },

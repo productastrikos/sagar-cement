@@ -11,6 +11,7 @@ const I = require('../kpi/insight');
 const S = require('./sim');
 const V = require('./views');
 const D = require('./data');
+const G = require('./geo');
 const YARD = require('../sim/yard');
 const ENGINE = require('../sim/engine');
 const SUP = require('./supervisor');
@@ -59,6 +60,27 @@ module.exports = async function consistencyChecks(check) {
       rule('totals: every vehicle on a trip has exactly one active trip and vice versa', st.on_trip === active.length && veh.filter((v) => v.status === 'on_trip').every((v) => active.filter((t) => t.vehicleId === v.id).length === 1) && veh.filter((v) => v.status !== 'on_trip').every((v) => !v.tripId), () => `${st.on_trip} on a trip, ${active.length} active trips`, tick);
       rule('totals: active trips = overview.activeTrips', ov.counts.activeTrips === active.length, () => `${ov.counts.activeTrips} vs ${active.length}`, tick);
       rule('totals: maintenance summary agrees', mt.summary.vehicles === veh.length && mt.summary.inWorkshop === st.maintenance, () => JSON.stringify(mt.summary), tick);
+
+      /* Road routes: every truck is on its road, and the lane table agrees with the rows */
+      const distToLine = (p, pts) => { // km from a point to the nearest segment of a polyline (flat-earth, fine at 1 km)
+        const kx = 111.32 * Math.cos((p.lat * Math.PI) / 180); const ky = 110.57; let best = Infinity;
+        for (let i = 1; i < pts.length; i++) {
+          const ax = (pts[i - 1][1] - p.lng) * kx; const ay = (pts[i - 1][0] - p.lat) * ky; const bx = (pts[i][1] - p.lng) * kx; const by = (pts[i][0] - p.lat) * ky;
+          const dx = bx - ax; const dy = by - ay; const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1e-12)));
+          best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+        }
+        return best;
+      };
+      const onRoute = ov.trips.filter((t) => t.status !== 'closed' && t.onMap);
+      rule('roads: every truck on the map lies on its route (within 0.2 km)', onRoute.every((t) => { const wt = w.trips.find((x) => x.id === t.id); return distToLine(t.position, G.route(wt.origin, wt.dest).pts) <= 0.2; }), () => onRoute.filter((t) => { const wt = w.trips.find((x) => x.id === t.id); return distToLine(t.position, G.route(wt.origin, wt.dest).pts) > 0.2; }).map((t) => t.id).join(), tick);
+      rule('roads: every truck is as far along its road as the km it has driven (out) or has left (back)', onRoute.every((t) => { const wt = w.trips.find((x) => x.id === t.id); const r = G.route(wt.origin, wt.dest); const d = t.stage.key === 'return' ? wt.km - wt.distDone : t.stage.idx >= 9 ? wt.km : wt.distDone; const p = G.pointAt(r, d); return Math.abs(p.lat - t.position.lat) < 2e-4 && Math.abs(p.lng - t.position.lng) < 2e-4; }), 'a truck is not where its driven distance puts it', tick);
+      rule('roads: a trip is never longer than its road, and drives no further than it', all.every((t) => { const wt = w.trips.find((x) => x.id === t.id); return wt.km === Math.round(G.route(wt.origin, wt.dest).km * 10) / 10 && wt.distDone <= wt.km + 1e-6 && t.km === wt.km; }), 'a trip distance differs from its road distance', tick);
+      rule('roads: every active trip is on a lane the table lists', active.every((t) => ov.routes.some((r) => r.id === t.lane)) && new Set(ov.routes.map((r) => r.id)).size === ov.routes.length, () => active.filter((t) => !ov.routes.some((r) => r.id === t.lane)).map((t) => t.id).join(), tick);
+      rule('roads: lane trucks on the road add up to the markers', sum(ov.routes.map((r) => r.onRoad)) === ov.counts.onMap, () => `${sum(ov.routes.map((r) => r.onRoad))} vs ${ov.counts.onMap}`, tick);
+      rule('roads: lane trips in 24 h = trips that left in the last 24 fleet hours', sum(ov.routes.map((r) => r.trips24h)) === w.trips.filter((t) => t.departedAt != null && t.departedAt >= since).length && ov.routes.every((r) => r.delivered24h <= r.trips24h), () => `${sum(ov.routes.map((r) => r.trips24h))}`, tick);
+      rule('roads: lane distance = the road distance and every lane has an average duration', ov.routes.every((r) => r.km >= 1 && r.avgMin > 0 && ['recorded', 'planned'].includes(r.avgBasis)), 'a lane lacks a distance or an average duration', tick);
+      const onePlant = V.overview(w, { plant: 'MTP' });
+      rule('roads: a plant filter keeps only that plant’s lanes and its own trips', onePlant.routes.length > 0 && onePlant.routes.every((r) => r.plant === 'MTP') && onePlant.trips.every((t) => t.plant === 'MTP'), 'the plant filter leaks another plant’s lanes', tick);
 
       /* Counters = rows = markers */
       const byStage = D.STAGES.map((_, i) => active.filter((t) => t.stage.idx === i).length);

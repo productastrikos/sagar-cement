@@ -152,10 +152,15 @@ module.exports = async function benchmarkChecks(check) {
       rule('Emissions tab: the factors are listed on screen', em.method.factors.length === 6 && em.method.factors.every((f) => f.value != null && f.unit && f.label), 'missing', tick);
 
       /* Waste: modelled figures come from the simulation; unmodelled streams carry no number at all */
-      rule('Waste tab: streams not modelled carry no figures', wa.notModelled.length >= 5 && wa.notModelled.every((x) => Object.keys(x).sort().join() === 'detail,key,label'), 'a not-modelled stream has a value', tick);
+      rule('Waste tab: no stream is left as "not modelled"', wa.notModelled === undefined && wa.estimates.mix && wa.estimates.ckd && wa.estimates.bags && wa.estimates.cppAsh && wa.estimates.split, 'a not-modelled list is still on the payload', tick);
       for (const w of wa.plants) {
         const pl = byId[w.id];
         rule('Waste tab: alternative fuel and by-product tonnes are estimates, integrated only for fuel', (pl.type === 'integrated') === (w.afrTpd != null) && w.scmTpd > 0, () => `${w.id}`, tick);
+        rule('Waste tab: the waste types add up to the alternative-fuel total', pl.type === 'integrated' ? w.afrMix.length === 4 && w.afrMix.every((m) => m.key !== 'hazardous') && near(w.afrMix.reduce((t, m) => t + m.tpd, 0), w.afrTpd, 0.01) && w.afrMix.every((m) => m.tpd > 0) : w.afrMix == null, () => `${w.id} ${JSON.stringify(w.afrMix)} vs ${w.afrTpd}`, tick);
+        rule('Waste tab: kiln dust made = returned + disposed, integrated plants only', pl.type === 'integrated' ? w.ckd.generatedTpd > 0 && near(w.ckd.recycledTpd + w.ckd.disposedTpd, w.ckd.generatedTpd, 0.01) && w.ckd.recyclePct > 90 : w.ckd == null, () => `${w.id} ${JSON.stringify(w.ckd)}`, tick);
+        rule('Waste tab: every plant packs bags and rejects a small share', w.bags.packedPerDay > 0 && w.bags.rejectedPerDay > 0 && w.bags.rejectedPerDay < w.bags.packedPerDay * 0.02, () => `${w.id} ${JSON.stringify(w.bags)}`, tick);
+        rule('Waste tab: fly ash + slag + other = the by-products in cement; own captive ash never exceeds the fly ash used', near(w.scmSplit.flyAshTpd + w.scmSplit.slagTpd + w.scmSplit.otherTpd, w.scmSplit.totalTpd, 0.01) && w.scmSplit.totalTpd === w.scmTpd && w.scmSplit.ownCppFlyAshTpd <= w.scmSplit.flyAshTpd + 0.1 && near(w.scmSplit.ownCppFlyAshTpd + w.scmSplit.boughtFlyAshTpd, w.scmSplit.flyAshTpd, 0.01), () => `${w.id} ${JSON.stringify(w.scmSplit)}`, tick);
+        rule('Waste tab: captive power plant ash follows the plant\'s own plant and its live output', pl.power.cppMw ? (w.cppAsh.status === 'running' ? w.cppAsh.flyAshTpd > 0 && near(w.cppAsh.usedInCementTpd + w.cppAsh.toOthersTpd, w.cppAsh.flyAshTpd, 0.01) : w.cppAsh.status === 'offline') : w.cppAsh.status === 'none', () => `${w.id} ${JSON.stringify(w.cppAsh)}`, tick);
         rule('Waste tab: waste-heat recovery follows the plant’s installed assets', (pl.power.whrsMw ? w.whrs.status === 'installed' && w.whrs.mw > 0 : pl.power.whrsPlannedMw ? w.whrs.status === 'planned' : w.whrs.status === 'none'), () => `${w.id} ${JSON.stringify(w.whrs)}`, tick);
         rule('Waste tab: stacks are the Water & emissions stacks, each with its limit', w.stacks.length === (pl.type === 'integrated' ? 4 : 2) && w.stacks.every((k) => k.pmLimit === 30), () => w.id, tick);
       }

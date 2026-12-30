@@ -21,13 +21,14 @@ function rank(id) {
 }
 
 router.get('/executive', (req, res) => {
-  const L = IMPACT.ledger().fleet;
+  const LG = IMPACT.ledger();
+  const L = LG.fleet;
   const open = ADV.list().filter((a) => a.status === 'open');
   const fm = fleetFacts(); // the Live tracking cards' own values
   res.json({
     simulated: true,
     cards: GROUP_KPIS.map((id) => I.card(id, {})).filter(Boolean),
-    impact: { foundLakh: L.totalLakh, approvedLakh: L.approvedLakh, openLakh: L.openLakh, appliedActions: L.appliedActions, basis: 'Estimated monthly impact, before verification' },
+    impact: { foundLakh: L.totalLakh, approvedLakh: L.approvedLakh, openLakh: L.openLakh, appliedActions: L.appliedActions, earlierActions: L.earlierActions, earlierLakh: L.earlierLakh, plants: LG.plants.map((p) => ({ plant: p.plant, plantName: p.plantName, openLakh: p.openLakh, approvedLakh: p.approvedLakh, totalLakh: p.totalLakh })), basis: 'Estimated monthly impact, before verification' },
     advisories: { open: open.length, critical: open.filter((a) => a.severity === 'critical').length, top: open.slice(0, 3).map((a) => ({ id: a.id, title: a.short || a.title, severity: a.severity, plant: a.plant, plantName: a.plantName, engine: a.engine, confidence: a.confidence, impactLakh: a.impactLakh, route: a.route })) },
     plants: COMPARE.map(rank),
     fleet: { inTransit: fm.inTransit, onTimePct: fm.onTimePct, delayed: fm.delayed, clock: fm.clock },

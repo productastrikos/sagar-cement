@@ -173,7 +173,7 @@ export default function Prediction() {
               <p className="faint small">{bt.method} Published plant studies report 0.8–1.15 MPa on the same basis.</p>
             </Panel>
           </div>
-          <div className="split-wide">
+          <div className="split-wide is-even">
             <WhatIf defaultPlant={plant} />
             <Panel flush title="Strength giveaway by grade" eyebrow="Mean 28-day vs release target (BIS + 3 MPa)">
               <div className="table-wrap">
@@ -185,9 +185,13 @@ export default function Prediction() {
                   ))}</tbody>
                 </table>
               </div>
-              {data.opportunities.length > 0 && <ul className="adv-list" style={{ padding: 12 }}>{data.opportunities.map((a, i) => <AdvRow key={a.id} a={a} rank={i + 1} onApplied={reload} />)}</ul>}
             </Panel>
           </div>
+          {data.opportunities.length > 0 && (
+            <Panel title="Strength giveaway: what the advisory engine suggests" eyebrow={`${data.opportunities.length} open · expand one to see the evidence and apply an action`}>
+              <ul className="adv-list">{data.opportunities.map((a, i) => <AdvRow key={a.id} a={a} rank={i + 1} onApplied={reload} />)}</ul>
+            </Panel>
+          )}
           <Panel flush title="BIS specification limits" eyebrow="Every batch is checked against these (IS 269 · IS 1489 · IS 455 · IS 16415)"
             actions={<DownloadIcon label="Download BIS limits" onClick={() => studio.open({ title: 'BIS specification limits', sections: [tableSection('bis', 'Limits', ['Grade', 'Standard', { h: '3d MPa', num: true }, { h: '7d MPa', num: true }, { h: '28d MPa', num: true }, { h: 'Blaine min', num: true }, { h: 'SO₃ max', num: true }, { h: 'MgO max', num: true }, 'SCM'], data.bis.map((b) => [b.grade, b.standard, b.s3, b.s7, b.s28max ? `${b.s28}–${b.s28max}` : b.s28, b.blaineMin, b.so3Max, b.mgoMax, b.scm]))] })} />}>
             <div className="table-wrap">

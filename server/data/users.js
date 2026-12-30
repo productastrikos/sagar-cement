@@ -18,6 +18,14 @@ const USERS = [
 // The four people the demo switcher features (only when SHOW_DEMO_LOGINS is on): group digital lead, group head, plant manager, fleet supervisor.
 const FEATURED = ['usr-admin', 'usr-cxo', 'usr-plant', 'usr-fleet'];
 
+// The usernames the sign-in page lists in its hint box, in this order; a user added later is appended, so the list follows USERS.
+// Usernames only: no names, role labels or hashes. Independent of SHOW_DEMO_LOGINS, like the hint itself.
+const HINT_ORDER = ['admin', 'cxo', 'plant', 'fleet', 'quality', 'process', 'energy'];
+function demoUsernames() {
+  const all = USERS.map((u) => u.username);
+  return [...HINT_ORDER.filter((u) => all.includes(u)), ...all.filter((u) => !HINT_ORDER.includes(u))];
+}
+
 function findUserByIdentifier(identifier) {
   if (!identifier) return undefined;
   const needle = String(identifier).toLowerCase();
@@ -31,4 +39,4 @@ function toPublicUser(user) {
   return pub;
 }
 
-module.exports = { FEATURED, USERS, DEMO_PASSWORD, findUserByIdentifier, findUserById, verifyPassword, toPublicUser };
+module.exports = { demoUsernames, FEATURED, USERS, DEMO_PASSWORD, findUserByIdentifier, findUserById, verifyPassword, toPublicUser };

@@ -5,6 +5,10 @@ const S = require('./sim');
 const V = require('./views');
 const D = require('./data');
 const I = require('../kpi/insight');
+const G = require('./geo');
+const { PLANTS, byId } = require('../domain/plants');
+const fs = require('fs');
+const path = require('path');
 const KPI_IDS = require('./kpis').IDS;
 
 module.exports = function fleetSelftest(check) {
@@ -15,6 +19,29 @@ module.exports = function fleetSelftest(check) {
   check(S.signature(a) === S.signature(b), 'fleet: two fresh worlds differ (not deterministic)');
   for (let i = 0; i < 40; i++) { S.step(a, false); S.step(b, false); }
   check(S.signature(a) === S.signature(b), 'fleet: worlds diverge after 40 ticks');
+
+  /* Road routes (roadRoutes.json, built once offline by scripts/buildFleetRoutes.js): complete, real distances, no routing service at runtime */
+  const farEnds = (pid) => [...D.DESTINATIONS, ...(D.SOURCES[pid] || [])];
+  const missing = []; const short = []; const synth = []; let lanes = 0;
+  for (const p of PLANTS) {
+    for (const d of farEnds(p.id)) {
+      lanes += 1;
+      const out = G.route({ id: p.id, lat: p.lat, lng: p.lng }, { id: d.id, lat: d.lat, lng: d.lng });
+      const back = G.route({ id: d.id, lat: d.lat, lng: d.lng }, { id: p.id, lat: p.lat, lng: p.lng });
+      if (!G.ROAD_KEYS.includes(`${p.id}>${d.id}`)) missing.push(`${p.id}>${d.id}`);
+      if (out.source !== 'road' || back.source !== 'road') synth.push(`${p.id}>${d.id}`);
+      if (out.km < G.haversine(p, d) - 1e-6 || out.pts.length < 20) short.push(`${p.id}>${d.id}`);
+      const rev = out.pts.map((x) => x.join()).reverse().join('|') === back.pts.map((x) => x.join()).join('|') && Math.abs(out.km - back.km) < 1e-9;
+      if (!rev) short.push(`${p.id}<>${d.id} (return is not the reversed route)`);
+    }
+  }
+  check(lanes === 80 && G.ROAD_KEYS.length === 80 && missing.length === 0 && synth.length === 0, `fleet: a plant–destination or plant–source pair has no road route: ${[...missing, ...synth].join(', ')}`);
+  check(short.length === 0, `fleet: a road route is shorter than the straight line, too coarse, or its return is not the reverse: ${short.join(', ')}`);
+  check(G.ROAD_KEYS.every((k) => { const r = require('./roadRoutes.json').routes[k]; return r.pts.length >= 20 && r.pts.length <= 300 && r.km > 0; }) && G.ROAD_META.source.includes('OSRM') && /OpenStreetMap/.test(G.ROAD_META.source), 'fleet: the route file is not a few hundred points per route, or does not credit its source');
+  check(!/router\.project-osrm|fetch\(|https?\.request|require\(['"]https?['"]\)/.test(fs.readFileSync(path.join(__dirname, 'geo.js'), 'utf8') + fs.readFileSync(path.join(__dirname, 'sim.js'), 'utf8') + fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8')), 'fleet: the running app reaches for a routing service (it must only read roadRoutes.json)');
+  { const geo = V.routeGeometry(); check(geo.routes.length === 80 && geo.routes.every((r) => r.pts.length >= 20 && byId[r.plant] && r.km >= 1) && new Set(geo.routes.map((r) => r.id)).size === 80, 'fleet: /fleet/routes does not return the 80 lanes with their geometry'); }
+  { const sp = S.createWorld(); const v = sp.vehicles.map((x) => x.baseSpeed); check(Math.min(...v) >= 36 && Math.max(...v) <= 43 && S.PLAN_KMH >= 36 && S.PLAN_KMH <= 43, 'fleet: planned speeds are not in the 36–43 km/h range for a loaded truck'); }
+  { const m = S.metrics(S.createWorld(), null); check(m.onTime != null && m.onTime >= 80 && m.onTime <= 99, `fleet: the on-time rate at the start is not plausible (${m.onTime})`); }
 
   const w = S.createWorld();
   const sig0 = S.signature(w);

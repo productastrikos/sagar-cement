@@ -11,6 +11,7 @@
 // the same allocation the Energy page's Scope 1+2 KPI describes.
 
 const F = require('../domain/planningFactors');
+const WP = require('../domain/wastePlanning');
 const { byId, cementTph } = require('../domain/plants');
 const HIST = require('../kpi/history');
 const PW = require('./power');
@@ -94,4 +95,61 @@ function scmTpd(pid) {
   return out * clamp(1 - cf - F.GYPSUM_SHARE, 0, 1);
 }
 
-module.exports = { kv, F, isIntegrated, clinkerSource, electricityEf, clinkerCo2, co2, co2PerTonne, cementPerMonth, altFuelTpd, scmTpd };
+/** Alternative fuel co-processed in the kiln, split by waste type (t/day). The total is altFuelTpd(); the split is a planning mix per plant. */
+function afrByType(pid) {
+  const total = altFuelTpd(pid);
+  if (total == null) return null;
+  const mix = WP.WASTE_PLANT[pid].afrMix;
+  return WP.AFR_TYPES.map((k) => ({ key: k.key, label: k.label, origin: k.origin, tpd: total * mix[k.key], sharePct: mix[k.key] * 100 }));
+}
+
+/** Clinker made a day at an integrated plant, from the live kiln lines. */
+const clinkerTpd = (pid) => (isIntegrated(pid) ? PR.state[pid].lines.reduce((s, L) => s + L.clinkerTpd, 0) : null);
+
+/** Cement kiln dust (t/day): made in proportion to the clinker, and how much goes back into the process. Integrated plants only. */
+function ckd(pid) {
+  const c = clinkerTpd(pid);
+  if (c == null) return null;
+  const generated = c * F.CKD_PER_T_CLINKER;
+  const recyclePct = WP.WASTE_PLANT[pid].ckdRecyclePct;
+  return { generatedTpd: generated, recycledTpd: (generated * recyclePct) / 100, disposedTpd: (generated * (100 - recyclePct)) / 100, recyclePct };
+}
+
+/** Cement bags a day, the share rejected at the packer, and what that weighs. Every plant packs bags. */
+function bags(pid) {
+  const out = kv('o.output', pid);
+  if (out == null) return null;
+  const packed = (out * 1000 * WP.WASTE_PLANT[pid].bagShare) / F.BAG_CEMENT_KG;
+  const rejected = (packed * F.BAG_REJECT_PCT) / 100;
+  return { bagShare: WP.WASTE_PLANT[pid].bagShare * 100, packedPerDay: packed, rejectedPerDay: rejected, rejectedKgPerDay: rejected * F.BAG_WEIGHT_KG };
+}
+
+/** Coal burned and ash made at the captive coal power plant a day, from its live output. Null when the plant has none or it is off. */
+function cppBurn(pid) {
+  const mw = byId[pid].power.cppMw ? PW.power[pid]?.supply?.CPP || 0 : 0;
+  if (!mw) return null;
+  const coal = (mw * 24 * 1000 * F.CPP_COAL_KG_PER_KWH) / 1000;
+  const ash = (coal * F.COAL_ASH_PCT) / 100;
+  return { mw, coalTpd: coal, flyAshTpd: ash * F.FLY_ASH_OF_ASH, bottomAshTpd: ash * (1 - F.FLY_ASH_OF_ASH) };
+}
+
+/** The by-products ground into cement (scmTpd), split into fly ash, slag and other, and how much of the fly ash the plant's own power plant supplies. */
+function scmSplit(pid) {
+  const total = scmTpd(pid);
+  if (total == null) return null;
+  const [fa, sl, ot] = WP.WASTE_PLANT[pid].scm;
+  const flyAsh = total * fa;
+  const own = Math.min(flyAsh, cppBurn(pid)?.flyAshTpd || 0);
+  return { totalTpd: total, flyAshTpd: flyAsh, slagTpd: total * sl, otherTpd: total * ot, ownCppFlyAshTpd: own, boughtFlyAshTpd: flyAsh - own };
+}
+
+/** Ash from the captive power plant, and where it goes: the plant's own cement first, the rest to other users. */
+function cppAsh(pid) {
+  if (!byId[pid].power.cppMw) return { status: 'none' };
+  const b = cppBurn(pid);
+  if (!b) return { status: 'offline', ratedMw: byId[pid].power.cppMw };
+  const own = scmSplit(pid).ownCppFlyAshTpd;
+  return { status: 'running', ...b, usedInCementTpd: own, toOthersTpd: b.flyAshTpd - own };
+}
+
+module.exports = { afrByType, clinkerTpd, ckd, bags, cppAsh, scmSplit, kv, F, isIntegrated, clinkerSource, electricityEf, clinkerCo2, co2, co2PerTonne, cementPerMonth, altFuelTpd, scmTpd };

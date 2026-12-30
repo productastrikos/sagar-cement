@@ -167,7 +167,7 @@ export function FloorAlertsLog({ plant }) {
         <Segmented size="sm" label="Plants" options={[{ value: 'one', label: 'This plant' }, { value: 'all', label: 'All plants' }]} value={all ? 'all' : 'one'} onChange={(v) => setAll(v === 'all')} /></>}>
       <div className="fa-log-note"><Callout tone="info" title={SIMULATED}>An alert is raised from an advisory with “Notify the floor”, approved by a second person, and only then shown as sent. {role === 'approve' ? 'You can approve alerts raised by others.' : role === 'request' ? 'You can raise alerts; an approver decides them.' : 'You can view this log.'}{waiting ? ` ${waiting} waiting for your decision.` : ''}</Callout></div>
       {error && !data && <div className="faint small" style={{ padding: 14 }}>{error}</div>}
-      {data && !alerts.length && <div className="alarm-empty">No floor alerts yet. Open an advisory and choose “Notify the floor”.</div>}
+      {data && !alerts.length && <div className="alarm-empty" style={{ padding: '10px 14px 14px' }}>No floor alerts yet. Open an advisory and choose “Notify the floor”.</div>}
       {alerts.length > 0 && (
         <div className="table-wrap">
           <table className="app-table compact fa-table">

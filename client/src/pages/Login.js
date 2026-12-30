@@ -4,9 +4,8 @@ import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Moon, Sun, User } 
 import { useAuth } from '../lib/auth';
 import { applyTheme, useTheme } from '../lib/theme';
 import { useDemoUsers } from '../lib/demoUsers';
+import { useDemoUsernames } from '../lib/demoUsernames';
 import '../styles/roles.css';
-
-const DEMO = [['admin', 'Group digital lead'], ['quality', 'Quality manager (lab)'], ['process', 'CCR process engineer'], ['energy', 'Energy & power automation']];
 
 export default function Login() {
   const { login } = useAuth();
@@ -17,6 +16,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const people = useDemoUsers(); // null unless the server runs with SHOW_DEMO_LOGINS=true
+  const usernames = useDemoUsernames(); // the hint box below: usernames only, from the server's user config
   const userRef = useRef(null);
   const passRef = useRef(null);
   useEffect(() => userRef.current?.focus(), []);
@@ -91,8 +91,8 @@ export default function Login() {
           )}
           <div className="demo-cred">
             <div>
-              Demo password <b>Astrikos2026</b>. Fill in as:{' '}
-              {DEMO.map(([u, r], i) => <span key={u}>{i ? ' · ' : ''}<button type="button" className="cred-btn" onClick={() => fill(u)} title={r}>{u}</button></span>)}
+              Demo password <b>Astrikos2026</b>.{usernames.length > 0 && <> Fill in as:{' '}
+              {usernames.map((u, i) => <span key={u}>{i ? ' · ' : ''}<button type="button" className="cred-btn" onClick={() => fill(u)}>{u}</button></span>)}</>}
             </div>
           </div>
         </form>
