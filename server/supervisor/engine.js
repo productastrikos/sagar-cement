@@ -132,7 +132,7 @@ function tick(now = Date.now()) {
     if (r.status !== 'awaiting' || r.delayed || now - r.at < dms) continue;
     r.delayed = true; r.delayedAt = nowIso(now); n += 1;
     logAudit(null, `${cfg.label} supervisor request delayed`, `${r.id} · waiting ${Math.round((now - r.at) / 60000)} min`);
-    const sup = supervisorsExcept(cfg, r.userId);
+    const sup = r.seeded ? [] : supervisorsExcept(cfg, r.userId); // a seeded demo request is flagged delayed like any other, but sends no reminder to the bell
     if (sup.length) notify('urgent', `${cfg.label} request ${r.id} is waiting`, `Nobody has handled it for ${Math.round((dms / 60000) * 10) / 10} min. Open the Supervisor inbox.`, cfg.routes.inbox, undefined, { userIds: sup, source: sourceOf(cfg) });
   }
   return n;
@@ -152,7 +152,7 @@ function conversation(user, moduleId) {
 
 function item(r, viewer) {
   return {
-    id: r.id, module: r.module, moduleLabel: modules[r.module].title, question: r.question, requester: { id: r.userId, name: r.userName, role: r.userRole }, createdAt: r.createdAt, status: r.status, delayed: r.delayed, delayedAt: r.delayedAt,
+    id: r.id, module: r.module, moduleLabel: modules[r.module].title, question: r.question, requester: { id: r.userId, name: r.userName, role: r.userRole }, createdAt: r.createdAt, status: r.status, delayed: r.delayed, delayedAt: r.delayedAt, seeded: !!r.seeded,
     own: r.userId === viewer.id, draft: { text: r.draft.text, answerable: r.draft.answerable, intent: r.draft.intent, via: r.draft.via, asOf: r.draft.asOf }, used: r.draft.used, decision: r.decision,
   };
 }

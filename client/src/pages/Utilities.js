@@ -113,9 +113,10 @@ function Hub() {
                 )} />;
             })}
           </div>
-          <div className="split-wide">
+          <div className="split-wide is-even">
             <Panel eyebrow={`${data.alarms.length} active`} title="Alarms across utilities">
               <AlarmList alarms={data.alarms} routeFor={(a) => `/utilities/${a.area}?plant=${plant}`} />
+              {data.areas.some((a) => !a.alarms) && <p className="faint small" style={{ marginTop: 12 }}>No active alarm in: {data.areas.filter((a) => !a.alarms).map((a) => a.title).join(', ')}.</p>}
             </Panel>
             <Panel eyebrow="What the BMS layer watches" title={`${data.plantName} estate`}>
               <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
@@ -126,9 +127,9 @@ function Hub() {
                 <Stat label="CEMS stacks" value={data.assets.stacks} />
                 <Stat label="Fire detectors" value={num(data.assets.detectors)} />
               </div>
-              <SimNote text={data.estimated} />
             </Panel>
           </div>
+          <SimNote text={data.estimated} />
         </>}
       </PageState>
     </div>

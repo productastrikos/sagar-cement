@@ -76,9 +76,6 @@
 .sx-note { margin:0; font-size:12.5px; color:var(--app-text-muted); }
 .sx-formula { margin:0 0 10px; padding:10px 12px; border-radius:10px; background:var(--app-surface-soft); border:1px solid var(--app-border-soft); font-size:13px; }
 .sx-list { margin:8px 0 0; padding-left:18px; font-size:12.5px; color:var(--app-text-muted); display:flex; flex-direction:column; gap:4px; }
-.sx-nm { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; }
-.sx-nm-item { padding:10px 12px; border-radius:10px; border:1px dashed var(--app-border-strong); background:var(--app-surface-soft); display:flex; flex-direction:column; gap:4px; font-size:13px; }
-.sx-nm-item .small { color:var(--app-text-muted); }
 .sx-idea { padding:14px; border-radius:12px; background:var(--app-surface-soft); border:1px solid var(--app-border-soft); display:flex; flex-direction:column; gap:10px; }
 .sx-idea-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .sx-idea-head b { font-size:14px; }
@@ -90,3 +87,4 @@
 .sx-read { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
 .sx-read li { padding:10px 12px; border-radius:10px; background:var(--app-surface-soft); border:1px solid var(--app-border-soft); font-size:13px; }
 .sx-bar { display:inline-block; vertical-align:middle; width:70px; margin-right:8px; }
+.app-table tr.row-total td { border-top:2px solid var(--app-border-strong); background:var(--app-surface-soft); }

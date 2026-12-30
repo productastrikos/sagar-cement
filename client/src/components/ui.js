@@ -56,6 +56,11 @@ export function StatusChip({ tone = 'neutral', children, title }) {
   return <span className={`status-chip status-chip-${tone}`} title={title}>{children}</span>;
 }
 
+/** Marks a figure or row that includes the simulated earlier history the demo starts with (see server/sim/demoSeed.js). */
+export function SimHistoryChip({ title = 'Includes the simulated earlier history the demo starts with. Not real Sagar data.' }) {
+  return <StatusChip tone="neutral" title={title}>Simulated history</StatusChip>;
+}
+
 export function TrendBadge({ change, good, cap }) {
   if (change == null) return null;
   const flat = Math.abs(change) < 0.05;

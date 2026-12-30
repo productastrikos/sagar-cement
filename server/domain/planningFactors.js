@@ -48,6 +48,20 @@ const F = {
   /* ── Cement make-up ───────────────────────────────────────────────────── */
   // Gypsum added at the cement mill, share of cement mass. IS 269 caps SO₃, which in practice means about 4–5 % gypsum.
   GYPSUM_SHARE: 0.045,
+
+  /* ── Waste co-processing and by-products (Waste management tab) ──────────── */
+  // Approximate planning values. The per-plant splits (waste mix, kiln dust returned, bag share, fly ash / slag share) are in domain/wastePlanning.js.
+  // A real deployment reads the plant's weighbridge and stock records instead. The totals they split come from the simulation, not from here.
+  // Cement kiln dust made per tonne of clinker, tonnes. Typical published range 0.02–0.06.
+  CKD_PER_T_CLINKER: 0.04,
+  // Cement sold in bags: a 50 kg bag weighs about 90 g (woven polypropylene with a paper liner). A small share is burst or rejected at the packer.
+  BAG_CEMENT_KG: 50,
+  BAG_WEIGHT_KG: 0.09,
+  BAG_REJECT_PCT: 0.5,
+  // Captive coal power: coal burned per kWh, ash in the coal, and the part of the ash that leaves with the flue gas as fly ash.
+  CPP_COAL_KG_PER_KWH: 0.7,
+  COAL_ASH_PCT: 35,
+  FLY_ASH_OF_ASH: 0.8,
   DAYS_PER_MONTH: 30,
   HOURS_PER_MONTH: 720,
 };

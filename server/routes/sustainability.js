@@ -1,6 +1,6 @@
 // Sustainability API: emissions and fuel, waste management, quality output next to CO₂, and process-control ideas.
 // Read only. Every figure is computed on the server from state the simulation already holds (see sim/sustain.js),
-// every estimate says so, and a stream the simulation does not model is returned as `modelled: false`, never as a number.
+// every estimate says so. Waste streams are modelled from the simulation's own totals with planning splits (sim/sustain.js).
 
 const express = require('express');
 const { PLANTS, byId, FLEET } = require('../domain/plants');
@@ -64,15 +64,6 @@ router.get('/sustainability/emissions', (req, res) => {
 });
 
 /* ── Waste management ───────────────────────────────────────────────────── */
-const NOT_MODELLED = [
-  { key: 'intake', label: 'Waste intake by type (municipal, industrial, hazardous)', detail: 'Tonnes received and their sources.' },
-  { key: 'plastic', label: 'Plastic and RDF by stream', detail: 'The alternative-fuel total is estimated from the heat share; its split by waste type is not.' },
-  { key: 'ckd', label: 'Cement kiln dust recycled or disposed', detail: 'Dust returned to the kiln or sent to disposal.' },
-  { key: 'bags', label: 'Packaging waste (used bags)', detail: 'Used cement bags returned or co-processed.' },
-  { key: 'cppAsh', label: 'Fly ash from captive power plants', detail: 'Ash produced at the captive power plants and where it goes.' },
-  { key: 'scmSplit', label: 'Fly ash and slag, separately', detail: 'The total of by-products ground into cement is estimated; the split between fly ash, slag and others is not.' },
-];
-
 router.get('/sustainability/waste', (req, res) => {
   const p = plantOf(req.query);
   const plants = scope(p).map((pl) => {
@@ -83,6 +74,12 @@ router.get('/sustainability/waste', (req, res) => {
     const pw = pl.power;
     const whrs = pw.whrsMw ? { status: 'installed', mw: round(s.WHRS, 2), mwhDay: round(s.WHRS * 24, 1), shareOfElectricity: round((s.WHRS / s.load) * 100, 1), kwhPerTClinker: round(kv('e.whrs', pl.id), 1), co2AvoidedKgPerDay: Math.round(s.WHRS * 24 * 1000 * F.GRID_KG_CO2_PER_KWH) }
       : pw.whrsPlannedMw ? { status: 'planned', plannedMw: pw.whrsPlannedMw } : { status: 'none' };
+    const r1 = (v) => (v == null ? null : round(v, 1));
+    const mix = S.afrByType(pl.id);
+    const kd = S.ckd(pl.id);
+    const bg = S.bags(pl.id);
+    const ca = S.cppAsh(pl.id);
+    const sp = S.scmSplit(pl.id);
     const stacks = water.stacks.map((k) => ({
       id: k.id, name: k.name, pm: k.pm, pmLimit: k.pmLimit, pmPct: round((k.pm / k.pmLimit) * 100, 0),
       nox: k.noxV, noxLimit: k.noxLimit, noxPct: k.noxV == null ? null : round((k.noxV / k.noxLimit) * 100, 0),
@@ -93,6 +90,11 @@ router.get('/sustainability/waste', (req, res) => {
       id: pl.id, name: pl.name, type: pl.type,
       afrTpd: afr == null ? null : round(afr, 1), afShare: isIntegrated(pl.id) ? round(kv('s.afShare', pl.id), 1) : null,
       scmTpd: scm == null ? null : Math.round(scm), whrs,
+      afrMix: mix && mix.map((m) => ({ key: m.key, label: m.label, origin: m.origin, tpd: r1(m.tpd), sharePct: round(m.sharePct, 0) })),
+      ckd: kd && { generatedTpd: r1(kd.generatedTpd), recycledTpd: r1(kd.recycledTpd), disposedTpd: round(kd.disposedTpd, 2), recyclePct: kd.recyclePct },
+      bags: { bagShare: round(bg.bagShare, 0), packedPerDay: Math.round(bg.packedPerDay), rejectedPerDay: Math.round(bg.rejectedPerDay), rejectedKgPerDay: Math.round(bg.rejectedKgPerDay) },
+      cppAsh: ca.status === 'running' ? { status: ca.status, mw: round(ca.mw, 1), coalTpd: Math.round(ca.coalTpd), flyAshTpd: r1(ca.flyAshTpd), bottomAshTpd: r1(ca.bottomAshTpd), usedInCementTpd: r1(ca.usedInCementTpd), toOthersTpd: r1(ca.toOthersTpd) } : ca,
+      scmSplit: { totalTpd: Math.round(sp.totalTpd), flyAshTpd: Math.round(sp.flyAshTpd), slagTpd: Math.round(sp.slagTpd), otherTpd: Math.round(sp.otherTpd), ownCppFlyAshTpd: r1(sp.ownCppFlyAshTpd), boughtFlyAshTpd: Math.round(sp.boughtFlyAshTpd) },
       stacks, worstStackPct: Math.round(worst),
       water: {
         specificM3t: water.specificM3t, reusePct: water.reusePct, zld: water.zld, stpBod: water.stpBod,
@@ -107,8 +109,12 @@ router.get('/sustainability/waste', (req, res) => {
     estimates: {
       afr: `Alternative fuel burned = clinker made × kiln heat × alternative-fuel heat share ÷ ${F.ALT_FUEL_NCV_KCAL_PER_KG.toLocaleString('en-IN')} kcal/kg (an approximate planning value for its calorific value).`,
       scm: `By-products ground into cement = cement made × (1 − clinker factor − ${Math.round(F.GYPSUM_SHARE * 1000) / 10}% gypsum).`,
+      mix: 'Alternative-fuel tonnes are split by waste type with a planning mix for each plant. The plant is assumed to burn what it receives, so received equals burned.',
+      ckd: `Kiln dust = ${F.CKD_PER_T_CLINKER} t per tonne of clinker made. Most of it goes back into the kiln feed; the rest goes to authorised disposal.`,
+      bags: `Bags packed = bag-packed cement ÷ ${F.BAG_CEMENT_KG} kg. About ${F.BAG_REJECT_PCT}% burst or are rejected at the packer; those are collected and co-processed in the kiln, or in the grinding unit's supplier kiln.`,
+      cppAsh: `Captive plant ash = coal burned (${F.CPP_COAL_KG_PER_KWH} kg per kWh) × ${F.COAL_ASH_PCT}% ash in the coal, ${Math.round(F.FLY_ASH_OF_ASH * 100)}% of it as fly ash. The plant's own cement takes it first.`,
+      split: 'By-products ground into cement are split into fly ash, slag and other with a planning share for each plant. Fly ash above what the captive plant supplies is bought in.',
     },
-    notModelled: NOT_MODELLED,
     limits: { pm: 30, nox: 800, so2: 100, unit: 'mg/Nm³' },
   });
 });

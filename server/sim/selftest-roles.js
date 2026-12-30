@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../middleware/auth');
-const { USERS, FEATURED, DEMO_PASSWORD, toPublicUser, findUserByIdentifier, verifyPassword } = require('../data/users');
+const { USERS, FEATURED, DEMO_PASSWORD, demoUsernames, toPublicUser, findUserByIdentifier, verifyPassword } = require('../data/users');
 const { ROLE_ACCESS } = require('../data/roles');
 const { audit } = require('./store');
 const ADV = require('./advisory');
@@ -73,6 +73,14 @@ module.exports = async function roleChecks(check) {
     check(!/passwordHash|\$2[aby]\$/.test(on.raw) && !on.raw.includes('quality') && !on.raw.includes('energy'), 'roles: demo-users exposes a hash or a person who is not featured');
     process.env.SHOW_DEMO_LOGINS = 'false';
     check((await api('GET', '/auth/demo-users')).status === 404, 'roles: demo-users stays on after the flag is turned off');
+    /* The sign-in hint box: all seven usernames, usernames only, whatever the flag says */
+    for (const flag of [undefined, 'false', 'true']) {
+      if (flag === undefined) delete process.env.SHOW_DEMO_LOGINS; else process.env.SHOW_DEMO_LOGINS = flag;
+      const hint = await api('GET', '/auth/demo-usernames');
+      check(hint.status === 200 && Object.keys(hint.json).join() === 'usernames' && hint.json.usernames.join() === 'admin,cxo,plant,fleet,quality,process,energy' && hint.json.usernames.join() === demoUsernames().join() && [...hint.json.usernames].sort().join() === USERS.map((u) => u.username).sort().join(), `roles: the sign-in hint does not list the seven usernames in order (flag ${flag})`);
+      check(!USERS.some((u) => hint.raw.includes(u.fullName) || hint.raw.includes(u.roleLabel) || hint.raw.includes(u.email)) && !/passwordHash|\$2[aby]\$|Astrikos2026|password/.test(hint.raw), `roles: the sign-in hint exposes a name, role, e-mail, hash or password (flag ${flag})`);
+    }
+    process.env.SHOW_DEMO_LOGINS = 'false';
 
     /* Role config: server and client agree */
     const clientSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'src', 'lib', 'roles.js'), 'utf8').replace('export default ROLE_ACCESS;', 'return ROLE_ACCESS;');

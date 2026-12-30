@@ -25,6 +25,8 @@ router.get('/', (req, res) => {
   const q = scope(req, res); if (!q) return;
   res.json({ ...V.overview(S.world(), q), cards: cards(q.plant) });
 });
+// Road geometry for every lane: static, so the map fetches it once. Read from the committed roadRoutes.json; no routing service is called.
+router.get('/routes', (req, res) => { res.set('Cache-Control', 'private, max-age=3600'); res.json(V.routeGeometry()); });
 router.get('/trips', (req, res) => { const q = scope(req, res); if (q) res.json(V.tripsList(S.world(), q)); });
 router.get('/trips/:id', (req, res) => {
   const w = S.world();

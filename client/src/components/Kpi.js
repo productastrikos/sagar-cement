@@ -28,6 +28,7 @@ export function KpiCard({ c, compact }) {
           <TrendBadge change={c.trend.change} good={c.trend.good} />
         </div>
       ) : <div className={`kpi-value astk-numeric${lossCls}`}>{c.value}<span className="kpi-unit">{unit}</span>{lossTag}</div>}
+      {c.blurb ? <p className="kpi-blurb">{c.blurb}</p> : null}
       <div className="kpi-foot">
         <span className={`kpi-rag-dot rag-${c.rag}`} aria-hidden="true" />
         <span className="kpi-foot-text">{c.foot}</span>

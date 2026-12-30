@@ -35,6 +35,9 @@ function tripStatus(w, t) {
   return S.eta(w, t).risk === 'medium' ? 'at_risk' : 'on_time';
 }
 
+/** The lane a trip drives: the plant and the other end, whichever way it runs (outbound cement, inbound materials, or the way back). It keys roadRoutes.json. */
+const laneOf = (t) => `${t.plant}>${t.kind === 'inbound' ? t.origin.id : t.dest.id}`;
+
 function tripBrief(w, t) {
   const v = S.vehicleOf(w, t.vehicleId); const d = S.driverOf(w, t.vehicleId);
   const e = S.eta(w, t); const st = S.tripStage(t); const pos = S.position(w, t);
@@ -46,7 +49,7 @@ function tripBrief(w, t) {
     driver: { id: d.id, name: d.name }, orderId: t.orderId, ref: t.ref, cargo: t.grade, pack: t.pack,
     targetT: t.targetT, loadedT: round(t.loadedT, 1), netT: t.netT, ratedT: v.ratedT, bags, targetBags: t.pack === 'Bag' ? Math.round((t.targetT * 1000) / BAG_KG) : null,
     origin: { id: t.origin.id, name: t.origin.name }, dest: { id: t.dest.id, name: t.dest.name, state: t.dest.state || byId[t.dest.id]?.state || null },
-    routeId: t.routeId, km: t.km, kmDone: round(t.distDone, 1), progressPct: t.stageIdx >= 9 ? 100 : inTransit ? Math.round((t.distDone / t.km) * 100) : t.stageIdx === 10 ? 100 - Math.round((t.distDone / t.km) * 100) : 0,
+    routeId: t.routeId, lane: laneOf(t), km: t.km, kmDone: round(t.distDone, 1), progressPct: t.stageIdx >= 9 ? 100 : inTransit ? Math.round((t.distDone / t.km) * 100) : t.stageIdx === 10 ? 100 - Math.round((t.distDone / t.km) * 100) : 0,
     onMap: S.onMap(t), // the one rule for "is a marker on the map"; the rest of the active trips are at a plant
     stage: { key: t.done ? 'completed' : st.key, label: t.done ? 'Completed' : stageDef.label, idx: t.stageIdx, of: D.STAGES.length, elapsedMin: Math.round(S.stageElapsed(w, t)), plannedMin: st.plannedMin, delayed: S.stageDelayed(w, t, t.stageIdx), waitingForBay: !!st.waiting && st.key === 'tare' },
     bayId: t.bayId, position: { lat: round(pos.lat, 4), lng: round(pos.lng, 4) },
@@ -102,6 +105,54 @@ const matchPlant = (q) => (x) => !q.plant || x.plant === q.plant;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 };
 
 /* ── Endpoints ──────────────────────────────────────────────────────────── */
+/** Place names for the far end of a lane: a destination city or an inbound material source. */
+const FAR_END = (() => {
+  const m = {};
+  for (const d of D.DESTINATIONS) m[d.id] = { name: d.name, kind: 'city', lat: d.lat, lng: d.lng };
+  for (const list of Object.values(D.SOURCES)) for (const s of list) m[s.id] = { name: s.name, kind: 'source', lat: s.lat, lng: s.lng };
+  return m;
+})();
+const DAY_MIN = 1440;
+
+/**
+ * One row per lane (plant ↔ destination or inbound source) with what the Live tracking map draws and the lane panel quotes. Geometry is not in it (it is
+ * static: GET /fleet/routes). Counts and averages are over the last 24 fleet hours, from the same trips the table lists.
+ */
+function laneStats(w, q) {
+  const own = matchPlant(q);
+  const since = w.clock - DAY_MIN;
+  const trips = w.trips.filter(own);
+  return G.ROAD_KEYS.filter((k) => !q.plant || k.startsWith(`${q.plant}>`)).map((lane) => {
+    const [pid, far] = lane.split('>');
+    const r = G.route({ id: pid, lat: byId[pid].lat, lng: byId[pid].lng }, { id: far, lat: FAR_END[far].lat, lng: FAR_END[far].lng });
+    const here = trips.filter((t) => laneOf(t) === lane);
+    const recent = here.filter((t) => t.departedAt != null && t.departedAt >= since);
+    const done = recent.filter((t) => t.arrivedAt != null);
+    const recorded = done.length ? Math.round(done.reduce((s, t) => s + (t.arrivedAt - t.departedAt), 0) / done.length) : null;
+    return {
+      id: lane, plant: pid, plantName: byId[pid].name, to: far, toName: FAR_END[far].name, toKind: FAR_END[far].kind, km: round(r.km, 1),
+      trips24h: recent.length, delivered24h: done.length,
+      avgMin: recorded ?? Math.round((r.km / S.PLAN_KMH) * 60), avgBasis: recorded != null ? 'recorded' : 'planned',
+      onRoad: here.filter((t) => !t.done && S.onMap(t)).length,
+    };
+  });
+}
+
+/** Static road geometry for every lane (the one-off OSRM build in roadRoutes.json), fetched once by the map. Never changes while the server runs. */
+let geometry = null;
+function routeGeometry() {
+  if (geometry) return geometry;
+  geometry = {
+    simulated: true, note: 'Estimated road routes from a routing engine, built once offline. Trucks are simulated; there is no GPS feed.', source: G.ROAD_META.source, generatedAt: G.ROAD_META.generatedAt,
+    routes: G.ROAD_KEYS.map((lane) => {
+      const [pid, far] = lane.split('>');
+      const r = G.route({ id: pid, lat: byId[pid].lat, lng: byId[pid].lng }, { id: far, lat: FAR_END[far].lat, lng: FAR_END[far].lng });
+      return { id: lane, plant: pid, to: far, km: round(r.km, 1), pts: r.pts };
+    }),
+  };
+  return geometry;
+}
+
 /** Active trips per lifecycle stage (index = stage), the one source of the stage counters. */
 const stageCounts = (list) => D.STAGES.map((_, i) => list.filter((t) => !t.done && t.stageIdx === i).length);
 
@@ -110,8 +161,7 @@ function overview(w, q) {
   const active = w.trips.filter((t) => !t.done && own(t));
   const recent = w.trips.filter((t) => t.done && own(t)).sort((a, b) => b.completedAt - a.completedAt).slice(0, 6);
   const trips = [...active, ...recent].map((t) => tripBrief(w, t));
-  const routeIds = [...new Set(active.map((t) => t.routeId))];
-  const routes = routeIds.map((id) => { const t = active.find((x) => x.routeId === id); const r = G.route(t.origin, t.dest); return { id, from: t.origin.name, to: t.dest.name, km: round(r.km, 1), pts: r.pts }; });
+  const routes = laneStats(w, q);
   const vs = w.vehicles.filter(own);
   const sorted = trips.sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || RISK_ORDER[a.delayRisk] - RISK_ORDER[b.delayRisk] || a.etaMin - b.etaMin);
   return {
@@ -245,4 +295,4 @@ function maintenance(w, q) {
   };
 }
 
-module.exports = { NOTE, clockInfo, vehiclesDue, stageCounts, overview, tripsList, tripDetail, tripBrief, vehiclesList, vehicleDetail, vehicleRow, ordersList, loading, maintenance, breakdownRisk };
+module.exports = { NOTE, laneOf, laneStats, routeGeometry, clockInfo, vehiclesDue, stageCounts, overview, tripsList, tripDetail, tripBrief, vehiclesList, vehicleDetail, vehicleRow, ordersList, loading, maintenance, breakdownRisk };

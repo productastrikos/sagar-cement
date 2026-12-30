@@ -11,7 +11,8 @@ import { kpisSection, tableSection, textSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { AdvRow, PageAdvisoryStrip } from '../components/Advisory';
 import TwinPlan from '../twin/TwinPlan';
-import { PageHeader, Panel, PageState, usePlantParam } from '../components/ui';
+import { num } from '../lib/format';
+import { PageHeader, Panel, PageState, Stat, usePlantParam } from '../components/ui';
 import { AlarmList, DomainTile, PlantBar, SimNote } from '../components/factory';
 import { AssetTable, daysText } from '../components/Assets';
 import ShiftReportButton from '../components/ShiftReport';
@@ -25,6 +26,8 @@ export default function Command() {
   const [plant, setPlant] = usePlantParam('MTP');
   const { data, error, reload } = usePoll('/command', { plant });
   const { data: twin } = usePoll('/twin', { plant }, 10000);
+  const monthly = (data?.advisories || []).filter((a) => !a.impactOnce && a.key !== 'PM').reduce((t, a) => t + (a.impactLakh || 0), 0); // the same split the AI impact ledger makes
+  const oneOff = (data?.advisories || []).filter((a) => a.impactOnce || a.key === 'PM').reduce((t, a) => t + (a.impactLakh || 0), 0);
   const download = () => studio.open({
     title: 'Plant command centre', subtitle: `${data.plantName} · every domain on one page`, filters: [{ k: 'Plant', v: data.plantName }],
     sections: [
@@ -54,9 +57,14 @@ export default function Command() {
                 {twin ? <TwinPlan zones={twin.zones} overlay="health" onSelect={(id) => navigate(`/twin?plant=${plant}&zone=${id}`)} /> : <div className="app-skeleton" style={{ height: '100%', borderRadius: 12 }} />}
               </div>
             </Panel>
-            <Panel eyebrow={`${data.advisories.length} open for ${data.plantName}`} title="Deal with first">
+            <Panel eyebrow={`${data.advisories.length} open for ${data.plantName}`} title="Deal with first" className="cc-fill">
               {data.advisories.length ? <ul className="adv-list">{data.advisories.slice(0, 4).map((a, i) => <AdvRow key={a.id} a={a} rank={i + 1} compact />)}</ul>
                 : <div className="alarm-empty">No open advisories for this plant.</div>}
+              <div className="stat-grid cc-glance" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
+                <Stat label="Open" value={data.advisories.length} sub="advisories" />
+                <Stat label="Critical or high" value={data.advisories.filter((a) => a.severity === 'critical' || a.severity === 'high').length} sub="need a decision first" />
+                <Stat label="Monthly impact" value={`₹${num(monthly, 1)} lakh`} sub={`estimated${oneOff > 0 ? ` · ₹${num(oneOff, 1)} lakh one-off` : ''}`} />
+              </div>
             </Panel>
           </div>
           <FloorAlertsLog plant={plant} />
@@ -66,13 +74,16 @@ export default function Command() {
                 footer={d.advisories ? <>{d.advisories} open advisor{d.advisories > 1 ? 'ies' : 'y'} · {d.top}</> : <>No open advisories</>} />
             ))}
           </div>
-          <div className="split-wide">
-            <Panel eyebrow={`${data.alarms.length} active`} title="Facility & utility alarms">
-              <AlarmList alarms={data.alarms} routeFor={(a) => `/utilities/${a.area}?plant=${plant}`} />
-            </Panel>
-            <Panel eyebrow="Condition, work and safety" title="Maintenance & EHS">
-              <KpiRow cards={data.ehs} cols={2} />
-              <div className="adv-why" style={{ marginTop: 14 }}>Asset health · top 5 by risk</div>
+          <div className="split-wide is-even">
+            <div className="stack">
+              <Panel eyebrow={`${data.alarms.length} active`} title="Facility & utility alarms">
+                <AlarmList alarms={data.alarms} routeFor={(a) => `/utilities/${a.area}?plant=${plant}`} />
+              </Panel>
+              <Panel eyebrow="Work, safety and permits" title="Maintenance & EHS" className="grow">
+                <KpiRow cards={data.ehs} cols={4} />
+              </Panel>
+            </div>
+            <Panel eyebrow="Condition and likely failure · top 5 by risk" title="Asset health">
               <AssetTable assets={data.assets} onRow={(a) => navigate(`/twin?plant=${plant}&zone=${a.zone}`)} />
               <p className="faint small" style={{ marginTop: 6 }}>{data.assetNote}</p>
             </Panel>

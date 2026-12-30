@@ -8,7 +8,7 @@ import { useStudio } from '../lib/studio';
 import { fmtAgo, num } from '../lib/format';
 import { barSection, kpisSection, tableSection, textSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
-import { Callout, Loss, PageHeader, Panel, PageState, Stat, StatusChip } from '../components/ui';
+import { Callout, Loss, PageHeader, Panel, PageState, SimHistoryChip, Stat, StatusChip } from '../components/ui';
 import { SimNote, Table } from '../components/factory';
 
 const lakh = (v) => num(v, 1);
@@ -27,7 +27,7 @@ function SplitBar({ open, approved, max }) {
   );
 }
 
-function SplitRows({ rows, labelKey }) {
+export function SplitRows({ rows, labelKey }) {
   const max = Math.max(0.1, ...rows.map((r) => r.totalLakh));
   return (
     <div className="stack" style={{ gap: 8 }}>
@@ -51,6 +51,8 @@ export default function Impact() {
   const navigate = useNavigate();
   const studio = useStudio();
   const { data, error, reload } = usePoll('/impact');
+  const top = data ? [...data.domains].sort((a, b) => b.totalLakh - a.totalLakh)[0] : null;
+  const clear = data ? data.plants.filter((p) => p.openLakh < 0.05 && p.approvedLakh > 0) : [];
 
   const download = () => studio.open({
     title: 'AI impact ledger', subtitle: 'Estimated ₹ found and approved by the advisory engine', filters: [{ k: 'Scope', v: 'All six plants' }, { k: 'Basis', v: 'Simulated · estimated monthly impact' }],
@@ -82,8 +84,8 @@ export default function Impact() {
           <KpiRow cards={data.cards} cols={3} />
           <div className="stat-grid cols-5">
             <Stat label="Found (open + approved)" value={`₹${lakh(data.fleet.totalLakh)} lakh`} sub="per month · simulated / estimated" />
-            <Stat label="Actions applied (this session)" value={data.fleet.appliedActions} sub={`on ${data.fleet.appliedEntries} advisor${data.fleet.appliedEntries === 1 ? 'y' : 'ies'} · ₹${lakh(data.fleet.approvedLakh)} lakh/mo applied · simulated / estimated`} />
-            <Stat label="Approved (applied)" value={`₹${lakh(data.fleet.approvedLakh)} lakh`} tone="success" sub="per month · simulated / estimated" />
+            <Stat label="Actions applied" value={data.fleet.appliedActions} sub={<>{`on ${data.fleet.appliedEntries} advisor${data.fleet.appliedEntries === 1 ? 'y' : 'ies'}${data.fleet.earlierActions ? ` · ${data.fleet.appliedActions - data.fleet.earlierActions} today, ${data.fleet.earlierActions} on earlier days` : ''} · simulated`}{data.fleet.earlierActions > 0 && <div style={{ marginTop: 4 }}><SimHistoryChip /></div>}</>} />
+            <Stat label="Approved (applied)" value={`₹${lakh(data.fleet.approvedLakh)} lakh`} tone="success" sub={<>per month · simulated / estimated{data.fleet.earlierLakh > 0 && <div style={{ marginTop: 4 }}><SimHistoryChip title={`₹${lakh(data.fleet.earlierLakh)} lakh of this is the simulated earlier history the demo starts with.`} /></div>}</>} />
             <Stat label="Still open" value={data.fleet.openLakh > 0 ? <Loss title="₹ still at risk each month: found, not yet approved">₹{lakh(data.fleet.openLakh)} lakh</Loss> : `₹${lakh(data.fleet.openLakh)} lakh`} sub="per month · simulated / estimated" />
             <Stat label="Found per tonne of cement" value={`₹${data.fleet.perTFound}`} sub={`₹${data.fleet.perTApproved}/t approved · ${num(data.fleet.cementTpd)} TPD output`} />
           </div>
@@ -92,7 +94,7 @@ export default function Impact() {
               ₹{lakh(data.oneOff.openLakh)} lakh open · ₹{lakh(data.oneOff.approvedLakh)} lakh approved (simulated / estimated). {data.oneOff.items.map((i) => `${i.title} at ${i.plantName}`).join('; ')}. Kept out of the monthly totals and ₹ per tonne.
             </Callout>
           )}
-          <Panel flush title="By plant and fleet" eyebrow="₹ lakh a month, estimated · ₹ per tonne uses live cement output">
+          <Panel flush title="By plant and fleet" eyebrow="₹ lakh a month, estimated · ₹ per tonne uses live cement output" actions={data.fleet.earlierLakh > 0 ? <SimHistoryChip title="The approved and found columns include the simulated earlier history the demo starts with." /> : undefined}>
             <Table rowKey="plant" onRow={(r) => r.plant !== 'FLEET' && navigate(`/advisory?plant=${r.plant}`)}
               cols={[
                 { h: 'Plant', render: (r) => r.plantName },
@@ -105,12 +107,18 @@ export default function Impact() {
               ]}
               rows={[...data.plants, { plant: 'FLEET', plantName: 'Fleet', ...data.fleet }]} />
           </Panel>
-          <div className="split">
+          <div className="split is-even">
             <Panel title="By model / engine" eyebrow="Which part of S!aP found it">
               <SplitRows rows={data.engines.map((e) => ({ ...e, label: e.engine }))} labelKey="label" />
             </Panel>
             <Panel title="By domain" eyebrow="Quality, energy, process, utilities and data">
               <SplitRows rows={data.domains} labelKey="label" />
+              <div className="adv-why" style={{ margin: '16px 0 6px' }}>Reading this</div>
+              <ul className="evidence-list">
+                {top && <li><span>{top.label} is the biggest source: ₹{lakh(top.totalLakh)} lakh a month, {Math.round((top.totalLakh / Math.max(0.1, data.fleet.totalLakh)) * 100)}% of everything found.</span></li>}
+                <li><span>{Math.round((data.fleet.approvedLakh / Math.max(0.1, data.fleet.totalLakh)) * 100)}% of what was found has been approved so far (₹{lakh(data.fleet.approvedLakh)} lakh of ₹{lakh(data.fleet.totalLakh)} lakh).</span></li>
+                {clear.length > 0 && <li><span>{clear.map((p) => p.plantName).join(' and ')} {clear.length === 1 ? 'has' : 'have'} nothing open: everything found there is approved.</span></li>}
+              </ul>
             </Panel>
           </div>
           <Panel flush title="Approved actions" eyebrow="Applied by a person · logged to the audit trail">
@@ -121,7 +129,7 @@ export default function Impact() {
                   { h: 'Plant', render: (r) => r.plantName },
                   { h: 'Engine', render: (r) => r.engine },
                   { h: 'Impact ₹ lakh (est.)', num: true, render: (r) => (r.oneOff ? `${lakh(r.approvedLakh)} one-off` : `${lakh(r.approvedLakh)}/mo`) },
-                  { h: 'Before → Now', render: (r) => (r.proof ? <>{r.proof.before.display} → {r.proof.now.display}{r.proof.unit ? ` ${r.proof.unit}` : ''} <StatusChip tone={PROOF_TONE[r.proof.status]}>{PROOF_WORD[r.proof.status]}</StatusChip></> : '—') },
+                  { h: 'Before → Now', render: (r) => (r.proof ? <>{r.proof.before.display} → {r.proof.now.display}{r.proof.unit ? ` ${r.proof.unit}` : ''} <StatusChip tone={PROOF_TONE[r.proof.status]}>{PROOF_WORD[r.proof.status]}</StatusChip></> : r.earlier ? <SimHistoryChip title="An earlier approval the demo starts with. Not a real recommendation." /> : '—') },
                   { h: 'Applied', render: (r) => <>{fmtAgo(r.appliedAt)} <StatusChip tone={r.complete ? 'success' : 'info'}>{r.complete ? 'All actions' : 'Partly'}</StatusChip></> },
                 ]}
                 rows={data.applied} />

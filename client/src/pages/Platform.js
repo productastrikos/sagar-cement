@@ -10,7 +10,7 @@ import { useToast } from '../lib/toast';
 import { post } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { tableSection, textSection } from '../lib/doc';
-import { PageHeader, Panel, PageState, StatusChip, DownloadIcon, Modal, Callout } from '../components/ui';
+import { PageHeader, Panel, PageState, StatusChip, SimHistoryChip, DownloadIcon, Modal, Callout } from '../components/ui';
 import { SHOW_REQUIREMENTS } from '../lib/demoPath';
 
 // Status of every block, decided from what the code does today:
@@ -210,7 +210,7 @@ export default function Platform() {
                 <table className="app-table compact">
                   <thead><tr><th>Who</th><th>What</th><th>Target</th><th>When</th></tr></thead>
                   <tbody>
-                    {trust.data.decisions.map((d) => <tr key={d.id}><td>{d.who}<div className="faint small">{d.role}</div></td><td>{d.what}</td><td>{d.target}</td><td>{fmtDateTime(d.at)}</td></tr>)}
+                    {trust.data.decisions.map((d) => <tr key={d.id}><td>{d.who}<div className="faint small">{d.role}</div></td><td>{d.what}{d.seeded && <> <SimHistoryChip title="Seeded: a simulated earlier entry the demo starts with." /></>}</td><td>{d.target}</td><td>{fmtDateTime(d.at)}</td></tr>)}
                     {!trust.data.decisions.length && <tr><td colSpan={4}><div className="app-empty"><div className="app-empty-title">No decisions yet</div><div className="app-empty-text">Apply or dismiss an advisory and it is logged here, with who and when.</div></div></td></tr>}
                   </tbody>
                 </table>

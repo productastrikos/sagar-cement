@@ -10,7 +10,8 @@ import { num } from '../lib/format';
 import { kpisSection, tableSection, textSection } from '../lib/doc';
 import { KpiRow } from '../components/Kpi';
 import { Table } from '../components/factory';
-import { Loss, PageHeader, Panel, PageState, SEV_TONE, Stat, StatusChip } from '../components/ui';
+import { SplitRows } from './Impact';
+import { Loss, PageHeader, Panel, PageState, SEV_TONE, SimHistoryChip, Stat, StatusChip } from '../components/ui';
 import '../styles/roles.css';
 
 const lakh = (n) => `₹${num(n, 1)} lakh`;
@@ -43,13 +44,15 @@ export default function Executive() {
 
           <div className="exec-grid">
             <Panel title="AI impact" eyebrow="What the advisory engine has found and what has been approved"
-              actions={<StatusChip tone="info">Estimates</StatusChip>}>
+              actions={<><StatusChip tone="info">Estimates</StatusChip>{data.impact.earlierLakh > 0 && <SimHistoryChip title={`Approved, applied and found include ₹${num(data.impact.earlierLakh, 1)} lakh a month of simulated earlier history the demo starts with.`} />}</>}>
               <div className="stat-grid">
                 <Stat label="Found" value={lakh(data.impact.foundLakh)} sub="a month, estimated" />
                 <Stat label="Approved" value={lakh(data.impact.approvedLakh)} sub="a month, estimated" tone="success" />
                 <Stat label="Still open" value={data.impact.openLakh > 0 ? <Loss title="₹ still at risk each month">{lakh(data.impact.openLakh)}</Loss> : lakh(data.impact.openLakh)} sub="a month, estimated" />
-                <Stat label="Applied" value={data.impact.appliedActions} sub={data.impact.appliedActions === 1 ? 'action' : 'actions'} />
+                <Stat label="Applied" value={data.impact.appliedActions} sub={`${data.impact.appliedActions === 1 ? 'action' : 'actions'}${data.impact.earlierActions ? ` · ${data.impact.earlierActions} on earlier days` : ''}`} />
               </div>
+              <div className="adv-why" style={{ margin: '14px 0 8px' }}>Biggest three plants</div>
+              <SplitRows rows={[...data.impact.plants].sort((a, b) => b.totalLakh - a.totalLakh).slice(0, 3)} labelKey="plantName" />
               <div className="exec-foot" style={{ marginTop: 10 }}><span className="faint small">{data.impact.basis}.</span><Link to="/impact">Open AI impact</Link></div>
             </Panel>
 

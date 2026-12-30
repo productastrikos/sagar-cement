@@ -43,6 +43,16 @@ const xrf = samples.filter((x) => x.plant === 'MTP' && x.instrument === 'xrf' &&
 const avg = (a) => a.reduce((p, c) => p + c, 0) / (a.length || 1);
 check(cba.length && xrf.length && avg(cba) - avg(xrf) > 0.3, `S1: cross-belt vs XRF residual ${(avg(cba) - avg(xrf)).toFixed(2)} not above 0.3`);
 check(Number(I.card('q.fcaoInSpec', { plant: 'MTP' }).raw) < 80, 'S1: Mattampally free lime in spec not depressed');
+/* every KPI card carries one short plain line, and there is no stray line for a KPI that does not exist */
+{
+  const BL = require('../kpi/blurbs');
+  const ids = new Set(KPIS.map((k) => k.id));
+  const missing = KPIS.filter((k) => !BL[k.id] || !String(BL[k.id]).trim()).map((k) => k.id);
+  check(!missing.length, `KPI descriptions: no line for ${missing.join(', ')}`);
+  check(Object.keys(BL).every((id) => ids.has(id)), `KPI descriptions: a line for a KPI that does not exist: ${Object.keys(BL).filter((id) => !ids.has(id)).join(', ')}`);
+  check(Object.values(BL).every((t) => String(t).length <= 64), `KPI descriptions: a line over 64 characters: ${Object.entries(BL).filter(([, t]) => String(t).length > 64).map(([i]) => i).join(', ')}`);
+  check(KPIS.every((k) => { const c = I.card(k.id); return !c || c.blurb === BL[k.id]; }), 'KPI descriptions: a card does not carry its line');
+}
 
 console.log('Power & data');
 run('E1', 'DCP').startedAt -= 90000;
@@ -375,7 +385,7 @@ console.log('AI shift report');
   })());
 }
 
-Promise.all(pending).then(() => require('../fleet/selftest')(check)).then(() => require('./selftest-roles')(check)).then(() => require('./selftest-benchmark')(check)).then(() => require('./selftest-floor')(check)).then(() => require('./selftest-consistency')(check)).then(() => { // fleet management; runs last because it resets the demo
+Promise.all(pending).then(() => require('../fleet/selftest')(check)).then(() => require('./selftest-roles')(check)).then(() => require('./selftest-benchmark')(check)).then(() => require('./selftest-floor')(check)).then(() => require('./selftest-seed')(check)).then(() => require('./selftest-consistency')(check)).then(() => { // fleet management; runs last because it resets the demo
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 });

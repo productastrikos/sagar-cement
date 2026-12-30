@@ -1,6 +1,6 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
-const { findUserByIdentifier, verifyPassword, toPublicUser, USERS, FEATURED, DEMO_PASSWORD } = require('../data/users');
+const { findUserByIdentifier, verifyPassword, toPublicUser, USERS, FEATURED, DEMO_PASSWORD, demoUsernames } = require('../data/users');
 const { requireAuth, JWT_SECRET } = require('../middleware/auth');
 const { logAudit } = require('../sim/store');
 
@@ -29,6 +29,10 @@ router.get('/demo-users', (req, res) => {
       .map((u) => ({ username: u.username, fullName: u.fullName, roleLabel: u.roleLabel, role: u.role, password: DEMO_PASSWORD })),
   });
 });
+
+// The usernames in the sign-in page's hint box ("Fill in as: ..."). Always on, like that hint has always been, and independent of
+// SHOW_DEMO_LOGINS (which only governs /demo-users above). Usernames only: never a name, a role or a hash.
+router.get('/demo-usernames', (req, res) => res.json({ usernames: demoUsernames() }));
 
 router.get('/me', requireAuth, (req, res) => res.json({ user: req.user }));
 

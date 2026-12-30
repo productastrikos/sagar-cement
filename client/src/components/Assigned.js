@@ -3,6 +3,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
+import { SimHistoryChip } from './ui';
 import { usePoll } from '../lib/live';
 import { useAuth } from '../lib/auth';
 import { canSee, hasAssigned, homeOf, lockedPlantOf } from '../lib/access';
@@ -37,7 +38,7 @@ export function AssignedPanel() {
             <li key={it.id}>
               <Link to={target(it, user)} className={`assigned-item tone-${it.tone || 'info'}`}>
                 <span className="assigned-dot" aria-hidden="true" />
-                <span className="assigned-text"><b>{it.title}</b><span className="faint small">{it.detail}</span></span>
+                <span className="assigned-text"><b>{it.title}</b><span className="faint small">{it.detail}</span>{it.seeded && <span><SimHistoryChip title="Includes simulated history the demo starts with." /></span>}</span>
                 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             </li>

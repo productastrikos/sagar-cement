@@ -19,6 +19,9 @@ const PREWARM_TO = 2040; // …to 10:00 on day 1, which is the start state a dem
 const WORKSHOP_SLOTS = 1; // vehicles one plant workshop can take at a time
 const REST_AFTER_H = 8; // a driver who has driven this many hours today rests before the next trip…
 const REST_MIN = 420; // …for this long (minutes) after getting back
+// Planned average speed of a loaded truck on Indian national highways, km/h, INCLUDING toll queues, junctions and short stops: what a dispatcher would
+// plan with. A vehicle's own base speed is around it (36–43). Distances are ROAD distances (geo.js), so a 200 km lane is about five hours, not four.
+const PLAN_KMH = 38;
 const TARGET_UTIL = 0.72; // orders arrive at the pace that keeps the plant's trucks about this busy
 
 const plantNode = (pid) => ({ id: pid, name: byId[pid].name, lat: byId[pid].lat, lng: byId[pid].lng, kind: 'plant' });
@@ -57,7 +60,7 @@ function seedFleet(w) {
           id, plant: p.id, type, typeLabel: T.label, plate: plate(p.id, n), ratedT: T.payload[Math.floor(r('pay') * 3)],
           ownership: r('own') < 0.55 ? 'Own' : 'Contracted', odometer, lastServiceKm: odometer - Math.round(2500 + r('svc') * 11000), serviceEveryKm: 15000,
           fuelPct: round(45 + r('fuel') * 50, 0), tyrePct: round(58 + r('tyre') * 38, 0), brakePct: round(62 + r('brake') * 34, 0),
-          wearT: 0.8 + r('wt') * 0.5, wearB: 0.8 + r('wb') * 0.5, baseSpeed: round(43 + r('spd') * 8, 1),
+          wearT: 0.8 + r('wt') * 0.5, wearB: 0.8 + r('wb') * 0.5, baseSpeed: round(36 + r('spd') * 7, 1),
           docs: { fitness: { expiryDay: Math.round(40 + r('fit') * 330) }, insurance: { expiryDay: Math.round(30 + r('ins') * 320) }, permit: { expiryDay: Math.round(35 + r('per') * 260) } },
           status: 'idle', tripId: null, maintUntil: null, idleSince: PREWARM_FROM - Math.round(r('idle') * 90), tripSeq: 0, nodeId: src ? src.id : p.id,
         };
@@ -121,10 +124,10 @@ const cycleMemo = {};
 function cycleMin(pid) {
   if (cycleMemo[pid]) return cycleMemo[pid];
   const p = byId[pid];
-  const ds = D.DESTINATIONS.map((d) => G.haversine(p, d)).filter((km) => km <= 600);
-  const wts = ds.map((km) => Math.exp(-km / 260)); const tot = wts.reduce((a, b) => a + b, 0);
-  const road = ds.reduce((a, km, i) => a + (wts[i] / tot) * km * 1.12, 0);
-  cycleMemo[pid] = Math.round(130 + ((2 * road) / 46) * 60 * 1.05);
+  const near = D.DESTINATIONS.filter((d) => G.haversine(p, d) <= 600); // the destinations pickDestination can choose, weighted the same way
+  const wts = near.map((d) => Math.exp(-G.haversine(p, d) / 260)); const tot = wts.reduce((a, b) => a + b, 0);
+  const road = near.reduce((a, d, i) => a + (wts[i] / tot) * G.route(plantNode(pid), cityNode(d)).km, 0); // mean ROAD km of a trip from this plant
+  cycleMemo[pid] = Math.round(130 + ((2 * road) / PLAN_KMH) * 60 * 1.05);
   return cycleMemo[pid];
 }
 
@@ -156,7 +159,7 @@ function newOrder(w, pid) {
     id: `DO-${w.seq.order++}`, plant: pid, grade, pack: bulkOrBag, trucks, tonnes, destId: dest.id,
     customer: `Stockist ${dest.id}-${String(10 + Math.floor(hrand(`${k}|c`) * 89))} (simulated)`,
     createdAt: w.clock, holdMin, status: 'ready', releasedAt: null, tripIds: [], waitReason: null, trucksLeft: trucks,
-    dueAt: Math.round(w.clock + (holdMin + 120 + (km / 46) * 60 + 50) * (1.3 + hrand(`${k}|s`) * 0.4)),
+    dueAt: Math.round(w.clock + (holdMin + 120 + (km / PLAN_KMH) * 60 + 50) * (1.3 + hrand(`${k}|s`) * 0.4)),
   };
   w.orders.push(o);
 }
@@ -342,7 +345,7 @@ function inboundDesk(w) {
     if (v.type !== 'tipper' || !eligible(w, v)) continue;
     if (w.clock - v.idleSince < 30 + hrand(`tg|${v.id}|${v.tripSeq}`) * 80) continue;
     const o = nodeById(v.nodeId); const km = G.route(o, plantNode(v.plant)).km;
-    startTrip(w, v, { order: null, dueAt: Math.round(w.clock + (60 + (km / 46) * 60 + 60) * (1.2 + hrand(`td|${v.id}|${v.tripSeq}`) * 0.3)) });
+    startTrip(w, v, { order: null, dueAt: Math.round(w.clock + (60 + (km / PLAN_KMH) * 60 + 60) * (1.2 + hrand(`td|${v.id}|${v.tripSeq}`) * 0.3)) });
   }
 }
 
@@ -600,6 +603,6 @@ function startKpiValues() {
 
 module.exports = {
   SIM_MIN, DAY, createWorld, init, tick, reset, step, world, signature, metrics, startKpiValues,
-  eta, isLate, onMap, atPlant, freeIn, stageDelayed, stageElapsed, stageKey, tripStage, position, vehicleOf, driverOf, docDays, kmToService, candidates, eligible, docsBlocked, nodeById, plantNode, cityNode,
+  PLAN_KMH, eta, isLate, onMap, atPlant, freeIn, stageDelayed, stageElapsed, stageKey, tripStage, position, vehicleOf, driverOf, docDays, kmToService, candidates, eligible, docsBlocked, nodeById, plantNode, cityNode,
   hod, gradeShares, WO_TYPES,
 };

@@ -30,7 +30,7 @@ function entries() {
   const seen = new Set(live.map((a) => a.id));
   const row = (a, frac, appliedAt, actionsApplied, actionsTotal) => ({
     id: a.id, key: a.key, title: a.title, short: a.short, domain: a.domain, group: GROUP_OF[a.domain] || 'utilities', plant: a.plant, plantName: a.plantName,
-    engine: a.engine, once: !!(a.impactOnce || a.key === 'PM'), impactLakh: a.impactLakh || 0, frac, approvedLakh: (a.impactLakh || 0) * frac, openLakh: (a.impactLakh || 0) * (1 - frac), appliedAt, route: a.route, actionsApplied, actionsTotal,
+    engine: a.engine, once: !!(a.impactOnce || a.key === 'PM'), impactLakh: a.impactLakh || 0, frac, approvedLakh: (a.impactLakh || 0) * frac, openLakh: (a.impactLakh || 0) * (1 - frac), appliedAt, route: a.route, actionsApplied, actionsTotal, earlier: !!a.earlier,
   });
   const out = live.filter((a) => a.status !== 'dismissed').map((a) => {
     const done = a.actions.filter((x) => x.applied).length;
@@ -74,12 +74,14 @@ function ledger() {
   const approvedRows = rows.filter((r) => r.actionsApplied > 0);
   fleet.appliedEntries = approvedRows.length;
   fleet.appliedActions = approvedRows.reduce((s, r) => s + r.actionsApplied, 0);
+  fleet.earlierLakh = round(sum(rows.filter((r) => r.earlier), 'approvedLakh'), 1); // the part of Approved that is the demo's simulated earlier history
+  fleet.earlierActions = approvedRows.filter((r) => r.earlier).reduce((s, r) => s + r.actionsApplied, 0); // approved on earlier days (the demo's simulated history, see demoSeed.js)
   const engines = [...new Set(rows.map((r) => r.engine))].map((e) => ({ engine: e, ...roll(rows.filter((r) => r.engine === e)) })).sort((a, b) => b.totalLakh - a.totalLakh);
   const domains = DOMAIN_GROUPS.map(([key, label]) => ({ key, label, ...roll(rows.filter((r) => r.group === key)) }));
   const oneOff = { ...roll(once), items: once.map((r) => ({ id: r.id, title: r.short || r.title, plantName: r.plantName, impactLakh: round(r.impactLakh, 1), approvedLakh: round(r.approvedLakh, 1), status: r.frac >= 1 ? 'approved' : r.frac > 0 ? 'partly approved' : 'open' })) };
   const applied = all.filter((r) => r.appliedAt).sort((a, b) => b.appliedAt - a.appliedAt).map((r) => ({
     id: r.id, key: r.key, title: r.short || r.title, plant: r.plant, plantName: r.plantName, domain: r.group, engine: r.engine, impactLakh: round(r.impactLakh, 1),
-    approvedLakh: round(r.approvedLakh, 1), actionsApplied: r.actionsApplied, actionsTotal: r.actionsTotal, appliedAt: new Date(r.appliedAt).toISOString(), complete: r.frac >= 1, route: r.route, oneOff: r.once, proof: ADV.proofOf(r.id),
+    approvedLakh: round(r.approvedLakh, 1), actionsApplied: r.actionsApplied, actionsTotal: r.actionsTotal, appliedAt: new Date(r.appliedAt).toISOString(), complete: r.frac >= 1, route: r.route, oneOff: r.once, earlier: r.earlier, proof: ADV.proofOf(r.id),
   }));
   return { estimated: NOTE, basis: 'Monthly estimate per advisory · ₹ per tonne uses live cement output (TPD × 30 days)', fleet, plants, engines, domains, oneOff, applied };
 }

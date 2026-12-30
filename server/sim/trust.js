@@ -59,7 +59,7 @@ function models() {
 
 const DECISIONS = ['Applied AI recommendation', 'Dismissed AI advisory'];
 /** The last n advisory decisions from the audit trail: who, what, when. */
-const decisions = (n = 10) => audit.filter((a) => DECISIONS.includes(a.action)).slice(0, n).map((a) => ({ id: a.id, at: a.ts, who: a.user, role: a.role, what: a.action, target: a.target }));
+const decisions = (n = 10) => audit.filter((a) => DECISIONS.includes(a.action)).slice(0, n).map((a) => ({ id: a.id, at: a.ts, who: a.user, role: a.role, what: a.action, target: a.target, seeded: !!a.seeded }));
 
 const STATEMENT = 'Recommend, a person approves — nothing writes back to the DCS.';
 const NOTE = 'Versions, retrain dates, accuracy / skill, drift and approval status are simulated for the proof of concept, not measurements from Sagar plants. The 28-day forecaster error matches the figure quoted on the advisory cards.';

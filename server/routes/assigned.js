@@ -43,7 +43,7 @@ function forCxo() {
     title: 'For your attention', // the Group head follows these; the action owners apply them
     note: 'View only: you follow these; the action owners apply them. Management roles here: Energy manager and Quality manager (the roles named in the advisory actions).',
     items: [
-      { id: 'impact', tone: 'info', title: `AI impact: ${lakh(L.totalLakh)} a month found, ${lakh(L.approvedLakh)} approved`, detail: `${plural(L.appliedActions, 'action', 'actions')} applied · estimated, before verification`, route: '/impact' },
+      { id: 'impact', tone: 'info', title: `AI impact: ${lakh(L.totalLakh)} a month found, ${lakh(L.approvedLakh)} approved`, detail: `${plural(L.appliedActions, 'action', 'actions')} applied · estimated, before verification`, route: '/impact', seeded: L.earlierActions > 0 },
       ...cap(rows.map(({ a, x }) => ({ id: x.id, tone: a.severity === 'critical' ? 'danger' : 'warning', title: x.text, detail: `${x.role} · ${a.plantName} · ${a.short || a.title}`, route: '/advisory', plant: a.plant })),
         5, (n) => ({ id: 'more-actions', tone: 'warning', title: `${n} more management ${n === 1 ? 'action' : 'actions'}`, detail: 'See AI advisory', route: '/advisory' })),
     ],
@@ -68,7 +68,7 @@ function forFleet(user) {
   const awaiting = inbox.awaiting.filter((r) => !r.own); // a supervisor cannot decide their own question, so it is not theirs to handle
   const delayedReq = awaiting.filter((r) => r.delayed).length;
   const items = [];
-  if (awaiting.length) items.push({ id: 'inbox', tone: delayedReq ? 'danger' : 'warning', title: `${plural(awaiting.length, 'request', 'requests')} awaiting your decision`, detail: delayedReq ? `${delayedReq} delayed: nobody has handled ${delayedReq === 1 ? 'it' : 'them'} in ${inbox.delayMin} min` : 'In the Supervisor inbox', route: '/fleet/supervisor' });
+  if (awaiting.length) items.push({ id: 'inbox', tone: delayedReq ? 'danger' : 'warning', title: `${plural(awaiting.length, 'request', 'requests')} awaiting your decision`, detail: delayedReq ? `${delayedReq} delayed: nobody has handled ${delayedReq === 1 ? 'it' : 'them'} in ${inbox.delayMin} min` : 'In the Supervisor inbox', route: '/fleet/supervisor', seeded: awaiting.some((r) => r.seeded) });
   if (facts.delayed) items.push({ id: 'trips', tone: 'danger', title: `${plural(facts.delayed, 'delayed trip', 'delayed trips')}`, detail: 'Predicted to arrive after the promised time', route: '/fleet' });
   if (facts.vehiclesDue) items.push({ id: 'maint', tone: 'warning', title: `${plural(facts.vehiclesDue, 'vehicle', 'vehicles')} due for maintenance`, detail: `${plural(facts.openWorkOrders, 'open work order', 'open work orders')}: service, tyres, brakes or documents`, route: '/fleet/maintenance' });
   return { note: 'Simulated fleet data.', items };
